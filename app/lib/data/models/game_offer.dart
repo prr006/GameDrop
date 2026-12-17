@@ -3,7 +3,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import '../core/format.dart';
+import '../../core/format.dart';
 
 enum GameStore {
   epic('epic'),

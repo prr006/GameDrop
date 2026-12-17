@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/format.dart';
@@ -279,9 +279,9 @@ class _StorePrefTileState extends State<_StorePrefTile> {
   }
 
   Future<void> _toggle(bool value) async {
-    final local = AppScope.of(context).repository.local;
-    await local.setStoreEnabled(widget.store, value);
-    await AppScope.of(context).push.setStoreEnabled(widget.store.id, value);
+    final scope = AppScope.of(context);
+    await scope.repository.local.setStoreEnabled(widget.store, value);
+    await scope.push.setStoreEnabled(widget.store.id, value);
     if (!mounted) return;
     setState(() => _enabled = value);
     widget.onChanged(value);
@@ -295,7 +295,7 @@ class _StorePrefTileState extends State<_StorePrefTile> {
       child: SwitchListTile(
         value: enabled,
         onChanged: _toggle,
-        activeColor: AppTheme.accent,
+        activeThumbColor: AppTheme.accent,
         title: Text(
           widget.store.label,
           style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),

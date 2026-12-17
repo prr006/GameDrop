@@ -6,12 +6,11 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 // ignore: unnecessary_import
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../features/dashboard_test.dart' show appWith, buildRepo;
 import 'screenshot_support.dart';

@@ -34,11 +34,32 @@ def emit(kind: str, message: str, path: str = "", line: str = "", col: str = "")
     print(f"::{kind} {location}::{message}")
 
 
-def report_analyze(path: Path) -> tuple[int, str]:
+# GitHub caps stored annotations per level per step (~10). We also emit the
+# complete report as a few large digest annotations so the full text is
+# queryable through the Checks API.
+DIGEST_CHUNK = 7000
+DIGEST_MAX_CHUNKS = 10
+
+
+def emit_digest(all_findings: list[str]) -> None:
+    if not all_findings:
+        return
+    text = "\n".join(all_findings)
+    chunks = [text[i : i + DIGEST_CHUNK] for i in range(0, len(text), DIGEST_CHUNK)]
+    if len(chunks) > DIGEST_MAX_CHUNKS:
+        head = chunks[: DIGEST_MAX_CHUNKS - 1]
+        tail = "\n...[truncated]...\n" + "\n".join(chunks[-3:])
+        chunks = head + [tail[-DIGEST_CHUNK:]]
+    for index, chunk in enumerate(chunks, start=1):
+        emit("notice", f"FULLREPORT chunk {index}/{len(chunks)}:\n{chunk}")
+
+
+def report_analyze(path: Path) -> tuple[int, str, list[str]]:
     if not path.exists():
-        return 1, f"missing {path}"
+        return 1, f"missing {path}", []
     lines = path.read_text(errors="replace").splitlines()
     counts = {"error": 0, "warning": 0, "info": 0}
+    digest: list[str] = []
     for line in lines:
         m = ANALYZE_RE.match(line)
         if not m:
@@ -47,6 +68,7 @@ def report_analyze(path: Path) -> tuple[int, str]:
         counts[severity] += 1
         kind = {"error": "error", "warning": "warning", "info": "notice"}[severity]
         emit(kind, f"{rule}: {msg}", f"app/{rel}", ln, col)
+        digest.append(f"{severity} {rel}:{ln}:{col} {rule}: {msg}")
     failed = counts["error"] + counts["warning"] + counts["info"] > 0
     summary = (
         f"flutter analyze: {counts['error']} errors, "
@@ -54,10 +76,10 @@ def report_analyze(path: Path) -> tuple[int, str]:
     )
     if any("issues found" in line for line in lines):
         failed = not any("No issues found" in line for line in lines)
-    return (1 if failed else 0), summary
+    return (1 if failed else 0), summary, digest
 
 
-def report_tests(paths: list[Path]) -> tuple[int, str]:
+def report_tests(paths: list[Path]) -> tuple[int, str, list[str]]:
     total = passed = failed = 0
     failures: list[tuple[str, str]] = []
     for path in paths:
@@ -87,10 +109,11 @@ def report_tests(paths: list[Path]) -> tuple[int, str]:
     for name, err in failures[:40]:
         emit("error", f"{name}: {err}")
     summary = f"flutter tests: {passed}/{total} passed"
+    digest = [f"TESTFAIL {name}: {err}" for name, err in failures]
     if failed or failures:
         summary += f", {failed + len(failures)} failure event(s)"
-        return 1, summary
-    return 0, summary
+        return 1, summary, digest
+    return 0, summary, digest
 
 
 def main() -> int:
@@ -101,18 +124,23 @@ def main() -> int:
 
     exit_code = 0
     summaries: list[str] = []
+    digest: list[str] = []
 
     if args.analyze:
-        code, summary = report_analyze(Path(args.analyze))
+        code, summary, part = report_analyze(Path(args.analyze))
         exit_code |= code
         summaries.append(summary)
+        digest.extend(part)
         print(summary)
 
     if args.tests:
-        code, summary = report_tests([Path(p) for p in args.tests])
+        code, summary, part = report_tests([Path(p) for p in args.tests])
         exit_code |= code
         summaries.append(summary)
+        digest.extend(part)
         print(summary)
+
+    emit_digest(digest)
 
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:

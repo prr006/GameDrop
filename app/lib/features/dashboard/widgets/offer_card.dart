@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../core/app_theme.dart';
-import '../../core/format.dart';
-import '../../data/models/game_offer.dart';
+import '../../../core/app_theme.dart';
+import '../../../core/format.dart';
+import '../../../data/models/game_offer.dart';
 
 /// Small pill: store name with accent dot.
 class StoreBadge extends StatelessWidget {
