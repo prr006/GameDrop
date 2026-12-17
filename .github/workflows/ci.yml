@@ -54,17 +54,29 @@ jobs:
         working-directory: app
         run: flutter pub get
 
-      - name: Flutter analyze
+      - name: Flutter analyze & tests (annotated report)
         working-directory: app
-        run: flutter analyze
+        run: |
+          set +e
+          flutter analyze > analyze.txt 2>&1
+          ANALYZE_STATUS=$?
+          tail -40 analyze.txt
 
-      - name: Generate screenshot goldens
-        working-directory: app
-        run: flutter test --update-goldens test/screenshots
+          # Generate screenshot goldens first so the full test run can verify them.
+          flutter test --update-goldens test/screenshots > goldens_gen.txt 2>&1
+          GOLDEN_STATUS=$?
 
-      - name: Flutter unit & widget tests
-        working-directory: app
-        run: flutter test
+          flutter test -r json > test_output.jsonl 2> test_stderr.txt
+          TEST_STATUS=$?
+          tail -40 test_stderr.txt
+
+          python3 ../tool/ci_report.py --analyze analyze.txt --tests test_output.jsonl
+          REPORT_STATUS=$?
+
+          if [ "$ANALYZE_STATUS" != "0" ] || [ "$TEST_STATUS" != "0" ] || [ "$GOLDEN_STATUS" != "0" ] || [ "$REPORT_STATUS" != "0" ]; then
+            echo "analyze=$ANALYZE_STATUS goldens=$GOLDEN_STATUS tests=$TEST_STATUS"
+            exit 1
+          fi
 
       - name: Build release APK
         working-directory: app
