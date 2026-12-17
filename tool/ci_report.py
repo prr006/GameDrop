@@ -146,7 +146,13 @@ def main() -> int:
         tp = Path(tail_path)
         if tp.exists():
             text = tp.read_text(errors="replace")
-            digest.append(f"--- tail of {tail_path} ---\n{text[-15000:]}")
+            digest.append(f"--- head of {tail_path} ---\n{text[:9000]}")
+            blocks = re.findall(
+                r"EXCEPTION CAUGHT[\s\S]{0,2200}?\u2550{5,}[\s\S]{0,2000}?\u2550{5,}",
+                text,
+            )
+            for index, block in enumerate(blocks[:3], start=1):
+                digest.append(f"--- exception block {index} from {tail_path} ---\n{block[:4000]}")
 
     emit_digest(digest)
 
