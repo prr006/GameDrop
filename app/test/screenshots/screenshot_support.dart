@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 // ignore: unnecessary_import
 import 'package:flutter/painting.dart';
-// ignore: unnecessary_import
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

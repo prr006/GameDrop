@@ -21,10 +21,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _permissionGranted = false;
   bool _permissionKnown = false;
   StreamSubscription<PushMessage>? _subscription;
+  bool _subscribed = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // AppScope.of is an inherited lookup — legal here, not in initState.
+    if (_subscribed) return;
+    _subscribed = true;
     final push = AppScope.of(context).push;
     push.permissionGranted.then((granted) {
       if (mounted) {
