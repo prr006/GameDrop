@@ -70,7 +70,8 @@ jobs:
           TEST_STATUS=$?
           tail -40 test_stderr.txt
 
-          python3 ../tool/ci_report.py --analyze analyze.txt --tests test_output.jsonl
+          python3 ../tool/ci_report.py --analyze analyze.txt --tests test_output.jsonl \
+            --stderr-tail test_stderr.txt --stderr-tail goldens_gen.txt
           REPORT_STATUS=$?
 
           if [ "$ANALYZE_STATUS" != "0" ] || [ "$TEST_STATUS" != "0" ] || [ "$GOLDEN_STATUS" != "0" ] || [ "$REPORT_STATUS" != "0" ]; then

@@ -101,8 +101,9 @@ def report_tests(paths: list[Path]) -> tuple[int, str, list[str]]:
                     failed += 1
             elif etype == "error":
                 test_id = event.get("testID")
-                err = str(event.get("error", ""))[:1200]
-                failures.append((f"test #{test_id}", err))
+                err = str(event.get("error", ""))[:600]
+                trace = str(event.get("stackTrace", ""))[:1500]
+                failures.append((f"test #{test_id}", f"{err}\n{trace}"))
             elif etype == "done" and event.get("success") is False:
                 if failed == 0 and not failures:
                     failed += 1
@@ -120,6 +121,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--analyze", default="")
     parser.add_argument("--tests", action="append", default=[])
+    parser.add_argument("--stderr-tail", action="append", default=[])
     args = parser.parse_args()
 
     exit_code = 0
@@ -139,6 +141,12 @@ def main() -> int:
         summaries.append(summary)
         digest.extend(part)
         print(summary)
+
+    for tail_path in args.stderr_tail:
+        tp = Path(tail_path)
+        if tp.exists():
+            text = tp.read_text(errors="replace")
+            digest.append(f"--- tail of {tail_path} ---\n{text[-15000:]}")
 
     emit_digest(digest)
 

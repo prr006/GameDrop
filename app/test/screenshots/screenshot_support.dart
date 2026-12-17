@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+// ignore: unnecessary_import
+import 'package:flutter/painting.dart';
+// ignore: unnecessary_import
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Deterministic HTTP layer so Image.network renders real cover art in
@@ -76,7 +79,7 @@ class _FakeResponse extends Stream<List<int>> implements HttpClientResponse {
 
   @override
   HttpClientResponseCompressionState get compressionState =>
-      HttpClientResponseCompressionState.never;
+      HttpClientResponseCompressionState.notCompressed;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
