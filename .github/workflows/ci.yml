@@ -66,12 +66,12 @@ jobs:
           flutter test --update-goldens test/screenshots > goldens_gen.txt 2>&1
           GOLDEN_STATUS=$?
 
-          flutter test -r json > test_output.jsonl 2> test_stderr.txt
+          flutter test --reporter expanded > test_expanded.txt 2>&1
           TEST_STATUS=$?
-          tail -40 test_stderr.txt
+          tail -40 test_expanded.txt
 
-          python3 ../tool/ci_report.py --analyze analyze.txt --tests test_output.jsonl \
-            --stderr-tail test_stderr.txt --stderr-tail goldens_gen.txt
+          python3 ../tool/ci_report.py --analyze analyze.txt \
+            --stderr-tail test_expanded.txt --stderr-tail goldens_gen.txt
           REPORT_STATUS=$?
 
           if [ "$ANALYZE_STATUS" != "0" ] || [ "$TEST_STATUS" != "0" ] || [ "$GOLDEN_STATUS" != "0" ] || [ "$REPORT_STATUS" != "0" ]; then

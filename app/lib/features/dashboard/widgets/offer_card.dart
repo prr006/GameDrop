@@ -183,15 +183,9 @@ class OfferCover extends StatelessWidget {
                 errorBuilder: (_, __, ___) => _Placeholder(title: offer.title),
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
-                  return Container(
-                    color: AppTheme.cardHover,
-                    alignment: Alignment.center,
-                    child: const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  );
+                  // Static placeholder (no animation) so the tree settles
+                  // deterministically in tests and on slow connections.
+                  return _Placeholder(title: offer.title);
                 },
               ),
       ),

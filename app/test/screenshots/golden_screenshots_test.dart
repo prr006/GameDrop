@@ -16,25 +16,34 @@ import '../features/dashboard_test.dart' show appWith, buildRepo;
 import 'screenshot_support.dart';
 
 void main() {
+  final images = <String, Uint8List>{
+    'https://covers.gamedrop.test/celestia.jpg':
+        File('test/covers/celestia.jpg').readAsBytesSync(),
+    'https://covers.gamedrop.test/echoes.jpg':
+        File('test/covers/echoes.jpg').readAsBytesSync(),
+    'https://covers.gamedrop.test/driftland.jpg':
+        File('test/covers/driftland.jpg').readAsBytesSync(),
+    'https://covers.gamedrop.test/starfall.jpg':
+        File('test/covers/starfall.jpg').readAsBytesSync(),
+  };
+
   setUpAll(() async {
-    final images = <String, Uint8List>{
-      'https://covers.gamedrop.test/celestia.jpg':
-          File('test/covers/celestia.jpg').readAsBytesSync(),
-      'https://covers.gamedrop.test/echoes.jpg':
-          File('test/covers/echoes.jpg').readAsBytesSync(),
-      'https://covers.gamedrop.test/driftland.jpg':
-          File('test/covers/driftland.jpg').readAsBytesSync(),
-      'https://covers.gamedrop.test/starfall.jpg':
-          File('test/covers/starfall.jpg').readAsBytesSync(),
-    };
     HttpOverrides.global = FakeImageHttpOverrides(images);
-    debugNetworkImageHttpClientProvider = () =>
-        FakeImageHttpOverrides(images).createHttpClient(null);
     await loadTestFonts();
   });
 
   tearDownAll(() {
     HttpOverrides.global = null;
+  });
+
+  // The image HTTP provider is a painting debug variable: it must be
+  // unset again before the test framework verifies invariants.
+  setUp(() {
+    debugNetworkImageHttpClientProvider =
+        () => FakeImageHttpOverrides(images).createHttpClient(null);
+  });
+
+  tearDown(() {
     debugNetworkImageHttpClientProvider = null;
   });
 
@@ -42,10 +51,11 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
+    // Decode covers on the real event loop first so the first build
+    // already hits the image cache (no eternal loading placeholders).
+    await precacheCovers(tester);
     await tester.pumpWidget(app);
     await tester.pump(const Duration(milliseconds: 250));
-    await tester.pumpAndSettle();
-    await precacheCovers(tester);
     await tester.pumpAndSettle();
   }
 
