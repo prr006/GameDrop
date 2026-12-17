@@ -87,13 +87,17 @@ class CountdownChip extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
         ],
@@ -241,39 +245,43 @@ class OfferCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            OfferCover(offer: offer),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      StoreBadge(store: offer.store, compact: true),
-                      const Spacer(),
-                      if (offer.isVerified)
-                        const Icon(Icons.verified_outlined,
-                            size: 14, color: AppTheme.accent)
-                      else
-                        const Icon(Icons.help_outline,
-                            size: 14, color: AppTheme.warning),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    offer.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.25,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
+            OfferCover(offer: offer, height: 104),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        StoreBadge(store: offer.store, compact: true),
+                        const Spacer(),
+                        if (offer.isVerified)
+                          const Icon(Icons.verified_outlined,
+                              size: 14, color: AppTheme.accent)
+                        else
+                          const Icon(Icons.help_outline,
+                              size: 14, color: AppTheme.warning),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  CountdownChip(offer: offer, now: now),
-                ],
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: Text(
+                        offer.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.25,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    CountdownChip(offer: offer, now: now),
+                  ],
+                ),
               ),
             ),
           ],

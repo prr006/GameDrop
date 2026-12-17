@@ -135,7 +135,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.72,
+                    childAspectRatio: 0.66,
                     children: [
                       for (final offer in active)
                         OfferCard(
@@ -154,7 +154,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
-                    height: 152,
+                    height: 158,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: recentNew.length,
