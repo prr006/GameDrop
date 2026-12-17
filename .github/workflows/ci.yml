@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Unit & integration tests
+        run: python -m pytest tests/ -v --cov=gamedrop_engine --cov-report=term
+
+      - name: Byte-compile all sources
+        run: python -m compileall gamedrop_engine -q
+
+  app:
+    name: Flutter analyze, test & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bootstrap Android wrapper (gradlew + wrapper jar)
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.gamedrop --project-name gamedrop /tmp/bootstrap
+          cp /tmp/bootstrap/android/gradlew /tmp/bootstrap/android/gradlew.bat android/
+          mkdir -p android/gradle/wrapper
+          cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
+          test -f android/gradle/wrapper/gradle-wrapper.properties || cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Flutter analyze
+        working-directory: app
+        run: flutter analyze
+
+      - name: Generate screenshot goldens
+        working-directory: app
+        run: flutter test --update-goldens test/screenshots
+
+      - name: Flutter unit & widget tests
+        working-directory: app
+        run: flutter test
+
+      - name: Build release APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Verify APK artifact
+        working-directory: app
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$APK"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q "AndroidManifest.xml"
+          unzip -l "$APK" | grep -q "classes.dex"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          "$BT/aapt" dump badging "$APK" | head -5 | tee apk-badging.txt
+          sha256sum "$APK" | tee SHA256SUMS.txt
+          ls -la "$APK"
+
+      - name: Upload APK + screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: |
+            app/build/app/outputs/flutter-apk/app-release.apk
+            app/SHA256SUMS.txt
+            app/apk-badging.txt
+            app/test/screenshots/goldens/*.png
+          if-no-files-found: error

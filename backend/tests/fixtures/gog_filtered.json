@@ -1,0 +1,70 @@
+{
+  "totalGames": 42,
+  "totalPages": 2,
+  "products": [
+    {
+      "id": 1207658691,
+      "slug": "echoes_of_the_deep",
+      "title": "Echoes of the Deep",
+      "productType": "game",
+      "url": "/game/echoes_of_the_deep",
+      "image": "//images.gog.com/echoes/cover_big.jpg",
+      "price": {
+        "amount": "0.00",
+        "baseAmount": "19.99",
+        "finalAmount": "0.00",
+        "isFree": true,
+        "discountPercentage": 100,
+        "symbol": "$"
+      }
+    },
+    {
+      "id": 1207658692,
+      "slug": "echoes_of_the_deep_artbook",
+      "title": "Echoes of the Deep Artbook",
+      "productType": "dlc",
+      "url": "/game/echoes_of_the_deep_artbook",
+      "image": "//images.gog.com/echoes/artbook.jpg",
+      "price": {
+        "amount": "0.00",
+        "baseAmount": "4.99",
+        "finalAmount": "0.00",
+        "isFree": true,
+        "discountPercentage": 100,
+        "symbol": "$"
+      }
+    },
+    {
+      "id": 1207658693,
+      "slug": "always_free_roguelite",
+      "title": "Always Free Roguelite",
+      "productType": "game",
+      "url": "/game/always_free_roguelite",
+      "image": "//images.gog.com/alwaysfree/cover.jpg",
+      "price": {
+        "amount": "0.00",
+        "baseAmount": "0.00",
+        "finalAmount": "0.00",
+        "isFree": true,
+        "discountPercentage": 0,
+        "symbol": "$"
+      }
+    },
+    {
+      "id": 1207658694,
+      "slug": "kingdoms_of_ash",
+      "title": "Kingdoms of Ash",
+      "productType": "game",
+      "url": "/game/kingdoms_of_ash",
+      "image": "//images.gog.com/koa/cover.jpg",
+      "price": {
+        "amount": "24.99",
+        "baseAmount": "24.99",
+        "finalAmount": "24.99",
+        "isFree": false,
+        "discountPercentage": 0,
+        "symbol": "$"
+      }
+    }
+  ]
+}

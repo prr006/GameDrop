@@ -1,0 +1,20 @@
+{
+  "777002": {
+    "success": true,
+    "data": {
+      "type": "game",
+      "name": "Hexforge Tactics",
+      "steam_appid": 777002,
+      "is_free": true,
+      "genres": [{"id": "37", "description": "Free to Play"}],
+      "categories": [{"id": "2", "description": "Single-player"}],
+      "price_overview": {
+        "currency": "USD",
+        "initial": 0,
+        "final": 0,
+        "discount_percent": 0,
+        "final_formatted": "Free"
+      }
+    }
+  }
+}

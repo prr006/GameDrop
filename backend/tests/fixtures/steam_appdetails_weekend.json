@@ -1,0 +1,20 @@
+{
+  "777003": {
+    "success": true,
+    "data": {
+      "type": "game",
+      "name": "Free Weekend Brawler",
+      "steam_appid": 777003,
+      "is_free": false,
+      "genres": [{"id": "1", "description": "Action"}],
+      "categories": [{"id": "2", "description": "Single-player"}],
+      "price_overview": {
+        "currency": "USD",
+        "initial": 1999,
+        "final": 0,
+        "discount_percent": 100,
+        "final_formatted": "Free"
+      }
+    }
+  }
+}

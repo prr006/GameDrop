@@ -1,0 +1,66 @@
+# --- Flutter / Dart ---
+app/.dart_tool/
+app/.packages
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.pub-cache/
+app/.pub/
+app/pubspec.lock
+**/doc/api/
+**/ios/Flutter/.last_build_id
+app/.android/
+app/.ios/
+app/android/local.properties
+app/android/.gradle/
+app/android/key.properties
+app/android/app/*.jks
+app/android/app/*.p12
+app/android/app/*.keystore
+**/*.apk
+**/*.aab
+**/*.ipa
+**/*.keystore
+
+# Flutter tool bootstrap output (generated locally/CI; see README)
+app/android/gradlew
+app/android/gradlew.bat
+app/android/gradle/wrapper/gradle-wrapper.jar
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+htmlcov/
+.coverage
+coverage.xml
+
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+service-account*.json
+google-services.json
+firebase_options_live.dart
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# --- Engine runtime output ---
+backend/run_reports/
+run_report.json

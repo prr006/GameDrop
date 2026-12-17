@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build APK & publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bootstrap Android wrapper
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.gamedrop --project-name gamedrop /tmp/bootstrap
+          cp /tmp/bootstrap/android/gradlew /tmp/bootstrap/android/gradlew.bat android/
+          mkdir -p android/gradle/wrapper
+          cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
+          test -f android/gradle/wrapper/gradle-wrapper.properties || cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
+
+      - name: Pub get, analyze, test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test --update-goldens test/screenshots
+          flutter test
+
+      - name: Build release APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Package release assets
+        working-directory: app
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          mkdir -p release-assets/screenshots
+          cp "$APK" release-assets/app-release.apk
+          cp SHA256SUMS.txt release-assets/
+          cp test/screenshots/goldens/*.png release-assets/screenshots/
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          "$BT/aapt" dump badging "$APK" | head -5 > release-assets/apk-badging.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          NOTES="GameDrop $TAG — free-to-keep PC game giveaway tracker."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "GameDrop $TAG" \
+              --notes "$NOTES" \
+              release-assets/app-release.apk \
+              release-assets/SHA256SUMS.txt \
+              release-assets/apk-badging.txt \
+              release-assets/screenshots/dashboard.png \
+              release-assets/screenshots/details.png \
+              release-assets/screenshots/history.png \
+              release-assets/screenshots/notifications.png \
+              release-assets/screenshots/settings.png
+          else
+            gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt release-assets/apk-badging.txt release-assets/screenshots/*.png --clobber
+          fi
+          gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
