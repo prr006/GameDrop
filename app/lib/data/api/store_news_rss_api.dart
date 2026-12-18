@@ -49,7 +49,7 @@ class RssHintApi implements OfferScanner {
   );
   static final _productUrls = <GameStore, RegExp>{
     GameStore.epic: RegExp(
-        r'https?://(?:www\.)?store\.epicgames\.com/[a-z-]+/p/([\w-]+)',
+        r'https?://(?:www\.)?store\.epicgames\.com/(?:[a-z0-9-]+/)?p/([\w-]+)',
         caseSensitive: false),
     GameStore.gog: RegExp(
         r'https?://(?:www\.)?gog\.com/(?:[a-z]{2}/)?game/([\w-]+)',
