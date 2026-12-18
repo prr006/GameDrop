@@ -39,7 +39,15 @@ jobs:
           cp /tmp/bootstrap/android/gradlew /tmp/bootstrap/android/gradlew.bat android/
           mkdir -p android/gradle/wrapper
           cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
-          test -f android/gradle/wrapper/gradle-wrapper.properties || cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
+          cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
+          # Align AGP/Kotlin plugin versions with this Flutter SDK's template.
+          for plugin in "com.android.application" "org.jetbrains.kotlin.android"; do
+            ver=$(grep -oP "id \"$plugin\" version \"\K[^\"]+" /tmp/bootstrap/android/settings.gradle || true)
+            if [ -n "$ver" ]; then
+              sed -i "s/id \"$plugin\" version \"[^\"]*\"/id \"$plugin\" version \"$ver\"/" android/settings.gradle
+            fi
+          done
+          grep -E "com.android.application|kotlin.android" android/settings.gradle
 
       - name: Pub get, analyze, test
         working-directory: app
