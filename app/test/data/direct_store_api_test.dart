@@ -407,6 +407,15 @@ const _steamSearchPayload = r'''
 }
 ''';
 
+const _steamSearchItemsPayload = '''
+{
+  "desc": "0 items match your search",
+  "items": [
+    {"id": 777001, "name": "Driftland: The Magic Revival", "discount_percent": 100}
+  ]
+}
+''';
+
 const _steamFeaturedPayload = '''
 {
   "specials": {
