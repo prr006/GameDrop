@@ -100,9 +100,11 @@ jobs:
         working-directory: app
         run: |
           set +e
-          dart run bin/live_probe.dart > live_probe.txt 2>&1
+          LIVE_PROBE=1 flutter test test/live_probe_test.dart > live_probe.txt 2>&1
           STATUS=$?
-          grep "::notice::" live_probe.txt
+          if [ -f live_probe_results.txt ]; then
+            while IFS= read -r line; do echo "::notice::$line"; done < live_probe_results.txt
+          fi
           if [ "$STATUS" != "0" ]; then
             { echo "--- live probe tail ---"; tail -80 live_probe.txt; } > probe_tail.txt
             python3 ../tool/ci_report.py --stderr-tail probe_tail.txt
