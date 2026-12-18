@@ -57,17 +57,36 @@ jobs:
           cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
           # Align AGP/Kotlin plugin versions with this Flutter SDK's template.
           python3 - <<'EOF'
-          import re
-          tpl = open('/tmp/bootstrap/android/settings.gradle').read()
+          import os, re
+
+          base = '/tmp/bootstrap/android'
+          tpl = ''
+          for name in ('settings.gradle', 'settings.gradle.kts'):
+              path = os.path.join(base, name)
+              if os.path.exists(path):
+                  tpl += open(path).read()
+          toml_path = os.path.join(base, 'gradle', 'libs.versions.toml')
+          toml = open(toml_path).read() if os.path.exists(toml_path) else ''
+
           cur = open('android/settings.gradle').read()
+          found = False
           for plugin in ('com.android.application', 'org.jetbrains.kotlin.android'):
-              m = re.search(r'id "%s" version "([^"]+)"' % re.escape(plugin), tpl)
+              key = 'agp' if 'android.application' in plugin else 'kotlin'
+              m = re.search(r'id\s*[( ]["\']%s["\'][) ]+version\s*["\']([^"\']+)["\']' % re.escape(plugin), tpl)
+              if not m:
+                  m = re.search(r'%s\s*=\s*["\']([^"\']+)["\']' % key, toml)
+              if not m and key == 'agp':
+                  m = re.search(r'androidGradlePlugin\s*=\s*["\']([^"\']+)["\']', toml)
               if m:
+                  found = True
                   cur = re.sub(
                       r'(id "%s" version ")[^"]+(")' % re.escape(plugin),
                       lambda _m: _m.group(1) + m.group(1) + _m.group(2),
                       cur,
                   )
+                  print('synced', plugin, '->', m.group(1))
+          if not found:
+              print('::error::could not locate AGP/Kotlin versions in the flutter template; keeping pinned versions')
           open('android/settings.gradle', 'w').write(cur)
           print(cur)
           EOF
