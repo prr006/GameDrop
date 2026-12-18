@@ -51,7 +51,9 @@ jobs:
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release
+        run: |
+          flutter config --jdk-dir="$JAVA_HOME" > /dev/null
+          flutter build apk --release
 
       - name: Package release assets
         working-directory: app
