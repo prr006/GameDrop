@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import tempfile
+from datetime import datetime, timezone
+
 import json
 
 import httpx
@@ -10,7 +13,8 @@ import respx
 
 from gamedrop_engine.adapters.epic import PROMOTIONS_URL, EpicAdapter
 from gamedrop_engine.adapters.gog import FILTERED_URL, GogAdapter
-from gamedrop_engine.adapters.ggdeals import FREE_GAMES_URL, GgDealsAdapter
+from gamedrop_engine.adapters.rss_hints import StoreNewsRssAdapter
+from gamedrop_engine.state_store import FileStateStore
 from gamedrop_engine.adapters.steam import (
     APPDETAILS_URL,
     FEATURED_URL,
@@ -34,23 +38,35 @@ class RecordingNotifier:
         self.offers.append(offer)
         return NotifyResult(status="sent", message_id="m1")
 
+    def notify_event(self, event):
+        self.offers.append(event.offer)
+        return NotifyResult(status="sent", message_id="m1")
 
-def build_engine(client, notifier=None, store=None, clock=None):
+
+def build_engine(client, notifier=None, store=None, clock=None, state=None):
     adapters = [
         EpicAdapter(client, retries=1, sleep=lambda _s: None),
         SteamAdapter(client, retries=1, sleep=lambda _s: None),
         GogAdapter(client, retries=1, sleep=lambda _s: None),
-        GgDealsAdapter(client, retries=1, sleep=lambda _s: None),
+        StoreNewsRssAdapter(
+            client,
+            retries=1,
+            sleep=lambda _s: None,
+            clock=(clock or (lambda: datetime.now(timezone.utc))),
+        ),
     ]
     verifier = Verifier(client, retries=1, sleep=lambda _s: None)
     kwargs = {}
     if clock is not None:
         kwargs["clock"] = clock
+    if state is None:
+        state = FileStateStore(tempfile.mkdtemp() + "/state.json")
     return GiveawayEngine(
         adapters,
         verifier,
         store or NullStore(),
         notifier or RecordingNotifier(),
+        state=state,
         **kwargs,
     )
 
@@ -71,11 +87,13 @@ def mock_empty_sources(*, skip: tuple[str, ...] = ()):
         )
     if "gog" not in skip:
         respx.get(FILTERED_URL).mock(return_value=httpx.Response(200, json={"products": []}))
-    if "ggdeals" not in skip:
-        respx.get(FREE_GAMES_URL).mock(return_value=httpx.Response(200, text="<html></html>"))
+    if "rss" not in skip:
+        for feed in ("https://store.epicgames.com/news/rss?lang=en-US",
+                     "https://www.gog.com/frontpage/rss"):
+            respx.get(feed).mock(return_value=httpx.Response(200, text="<rss></rss>"))
 
 
-def mock_all_sources(*, promotions_json=None, ggdeals_html=None):
+def mock_all_sources(*, promotions_json=None):
     """Mock every endpoint the full pipeline touches."""
     respx.get(PROMOTIONS_URL).mock(
         return_value=httpx.Response(
@@ -92,12 +110,9 @@ def mock_all_sources(*, promotions_json=None, ggdeals_html=None):
     respx.get(FILTERED_URL).mock(
         return_value=httpx.Response(200, text=load_fixture("gog_filtered.json"))
     )
-    respx.get(FREE_GAMES_URL).mock(
-        return_value=httpx.Response(
-            200,
-            text=ggdeals_html if ggdeals_html is not None else load_fixture("ggdeals_free.html"),
-        )
-    )
+    for feed in ("https://store.epicgames.com/news/rss?lang=en-US",
+                 "https://www.gog.com/frontpage/rss"):
+        respx.get(feed).mock(return_value=httpx.Response(200, text="<rss></rss>"))
     respx.get(APPDETAILS_URL).mock(
         return_value=httpx.Response(200, text=load_fixture("steam_appdetails_verified.json"))
     )
@@ -120,7 +135,7 @@ def test_full_pipeline_dry_run(client, frozen_now):
     assert report.dry_run is True
     titles = {o.title for o in report.offers}
     # Celestia (epic, active) + Starfall (epic, upcoming) + Echoes (gog)
-    # + Driftland (steam, verified). GG.deals entries merge into them.
+    # + Driftland (steam, verified).
     assert titles == {
         "Celestia: Void Runners",
         "Starfall Tactics",
@@ -156,20 +171,30 @@ def test_pipeline_notifies_only_verified_new_offers(client, frozen_now):
 
 @respx.mock
 def test_unverified_offers_never_notify(client, frozen_now):
-    # GG.deals-only discovery with no official confirmation -> no push.
-    mock_empty_sources(skip=("ggdeals",))
-    respx.get(FREE_GAMES_URL).mock(
-        return_value=httpx.Response(200, text=load_fixture("ggdeals_free.html"))
+    # Store-news RSS hint with no official confirmation -> never pushed.
+    mock_empty_sources(skip=("rss",))
+    rss_item = (
+        "<rss><channel><item>"
+        "<title>Neon Drift City is free to keep this week</title>"
+        "<link>https://www.gog.com/game/neon_drift_city</link>"
+        "<description>Claim Neon Drift City for free on GOG</description>"
+        "<pubDate>Wed, 16 Dec 2026 12:00:00 GMT</pubDate>"
+        "</item></channel></rss>"
     )
-    respx.get(APPDETAILS_URL).mock(return_value=httpx.Response(503))
+    respx.get("https://store.epicgames.com/news/rss?lang=en-US").mock(
+        return_value=httpx.Response(200, text="<rss></rss>")
+    )
+    respx.get("https://www.gog.com/frontpage/rss").mock(
+        return_value=httpx.Response(200, text=rss_item)
+    )
 
     notifier = RecordingNotifier()
     engine = build_engine(client, notifier=notifier, clock=lambda: frozen_now)
     report = engine.run(dry_run=False)
     assert notifier.offers == []
     assert all(s.notified == 0 for s in report.sources)
-    # Candidates were discovered (kept as unverified), just never pushed.
-    assert any("Driftland" in o.title for o in report.offers)
+    # The hint was discovered (kept as unverified), just never pushed.
+    assert any("Neon Drift City" in o.title for o in report.offers)
     assert all(not o.is_pushable for o in report.offers)
 
 
@@ -186,13 +211,15 @@ def test_one_broken_source_does_not_abort_run(client, frozen_now):
     respx.get(FILTERED_URL).mock(
         return_value=httpx.Response(200, text=load_fixture("gog_filtered.json"))
     )
-    respx.get(FREE_GAMES_URL).mock(return_value=httpx.Response(200, text="<html></html>"))
     respx.get(APPDETAILS_URL).mock(
         return_value=httpx.Response(200, text=load_fixture("steam_appdetails_verified.json"))
     )
     respx.get(GOG_PRODUCT_URL.format(product_id="1207658691")).mock(
         return_value=httpx.Response(200, text=load_fixture("gog_product.json"))
     )
+    for feed in ("https://store.epicgames.com/news/rss?lang=en-US",
+                 "https://www.gog.com/frontpage/rss"):
+        respx.get(feed).mock(return_value=httpx.Response(200, text="<rss></rss>"))
 
     engine = build_engine(client, clock=lambda: frozen_now)
     report = engine.run(dry_run=True)
@@ -226,7 +253,7 @@ def test_expired_offers_are_excluded(client, frozen_now):
     promo["promotionalOffers"][0]["promotionalOffers"][0]["endDate"] = (
         "2026-11-08T16:00:00.000Z"
     )
-    mock_all_sources(promotions_json=payload, ggdeals_html="<html></html>")
+    mock_all_sources(promotions_json=payload)
 
     engine = build_engine(client, clock=lambda: frozen_now)
     report = engine.run(dry_run=True)

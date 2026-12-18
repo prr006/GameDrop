@@ -25,8 +25,10 @@ from .models import (
     VerificationStatus,
     utcnow,
 )
+from .notify.dispatch import compute_events, dispatch_events, mark_state
 from .notify.fcm import Notifier
 from .qualify import qualifies
+from .state_store import FileStateStore, StateStore
 from .storage.supabase import Storage
 from .verify import Verifier
 
@@ -41,12 +43,14 @@ class GiveawayEngine:
         store: Storage,
         notifier: Notifier,
         *,
+        state: StateStore | None = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self.adapters = adapters
         self.verifier = verifier
         self.store = store
         self.notifier = notifier
+        self.state = state or FileStateStore("state/notification_state.json")
         self.clock = clock
 
     def run(self, *, dry_run: bool = False, report_path: str | None = None) -> RunReport:
@@ -137,70 +141,91 @@ class GiveawayEngine:
                 status=status,
                 qualification=qualification,
                 verification=verification,
+                discovered_at=self.clock(),
+                last_checked_at=self.clock(),
+                source_url=raw.source_url,
+                discovery_sources=[raw.source.value],
+                mystery=bool((raw.metadata or {}).get("mystery")),
             )
             offers.append(offer)
         return offers
 
     def _finalize(self, offers: list[Offer], report: RunReport, *, dry_run: bool) -> None:
-        if dry_run:
-            for source_report in report.sources:
-                source_report.new = sum(
-                    1 for o in offers if o.source.value == source_report.source
-                )
-            return
-
-        existing = self.store.find_existing([o.fingerprint for o in offers]) or set()
         now = self.clock()
 
-        # Persist everything we know about (upsert updates verification).
-        try:
-            self.store.upsert_offers(offers)
-        except Exception as exc:  # noqa: BLE001
-            report.errors.append(f"upsert_offers failed: {exc}")
+        if not dry_run:
+            existing = self.store.find_existing([o.fingerprint for o in offers]) or set()
 
-        # Mark offers whose window has closed as expired.
-        expired = [
-            o.fingerprint
-            for o in offers
-            if o.ends_at is not None and o.ends_at <= now
-        ]
-        if offers:
+            # Persist everything we know about (upsert updates verification).
             try:
-                self.store.mark_expired(expired)
+                self.store.upsert_offers(offers)
             except Exception as exc:  # noqa: BLE001
-                report.errors.append(f"mark_expired failed: {exc}")
+                report.errors.append(f"upsert_offers failed: {exc}")
 
-        # Notify only for NEW, verified, active/upcoming offers.
-        entries: list[dict] = []
+            expired = [
+                o.fingerprint
+                for o in offers
+                if o.ends_at is not None and o.ends_at <= now
+            ]
+            if offers:
+                try:
+                    self.store.mark_expired(expired)
+                except Exception as exc:  # noqa: BLE001
+                    report.errors.append(f"mark_expired failed: {exc}")
+        else:
+            existing = set()
+
+        # Notification events are computed against persistent state so the
+        # same offer never notifies twice across scheduled runs.
+        try:
+            state = self.state.load()
+        except Exception as exc:  # noqa: BLE001
+            report.errors.append(f"state load failed: {exc}")
+            state = {"offers": {}}
+        offers_state = state.setdefault("offers", {})
+
+        events = compute_events(offers, offers_state, now=now)
+        report.events = events
+        results = dispatch_events(events, self.notifier, dry_run=dry_run)
+        report.notifications = results
+
+        for event, result in zip(events, results):
+            source_report = self._source_report(report, event.offer.source.value)
+            if source_report is not None and result.status == "sent":
+                source_report.notified += 1
         for offer in offers:
             source_report = self._source_report(report, offer.source.value)
-            if offer.fingerprint in existing:
-                continue
-            if source_report is not None:
+            if source_report is not None and offer.fingerprint not in existing:
                 source_report.new += 1
-            if not offer.is_pushable:
-                continue
-            result = self.notifier.notify_new_offer(offer)
-            if source_report is not None and result.status in {"sent", "dry_run"}:
-                source_report.notified += 1
-            entries.append(
-                {
-                    "dedupe_key": offer.fingerprint,
-                    "fingerprint": offer.fingerprint,
-                    "title": offer.title,
-                    "store": offer.store.value,
-                    "claim_url": offer.claim_url,
-                    "status": result.status,
-                    "detail": result.detail,
-                    "message_id": result.message_id,
-                    "sent_at": now.isoformat(),
-                }
-            )
-        if entries:
+
+        if not dry_run:
+            mark_state(events, offers, offers_state, now=now)
+            state["updated_at"] = now.isoformat()
             try:
-                self.store.insert_notifications(entries)
+                self.state.save(state)
             except Exception as exc:  # noqa: BLE001
-                report.errors.append(f"insert_notifications failed: {exc}")
+                report.errors.append(f"state save failed: {exc}")
+
+            entries: list[dict] = []
+            for event, result in zip(events, results):
+                entries.append(
+                    {
+                        "dedupe_key": f"{event.offer.fingerprint}:{event.kind}",
+                        "fingerprint": event.offer.fingerprint,
+                        "title": event.offer.display_title,
+                        "store": event.offer.store.value,
+                        "claim_url": event.offer.claim_url,
+                        "status": result.status,
+                        "detail": f"{event.kind}: {result.detail}",
+                        "message_id": result.message_id,
+                        "sent_at": now.isoformat(),
+                    }
+                )
+            if entries:
+                try:
+                    self.store.insert_notifications(entries)
+                except Exception as exc:  # noqa: BLE001
+                    report.errors.append(f"insert_notifications failed: {exc}")
 
     @staticmethod
     def _source_report(report: RunReport, name: str) -> SourceReport | None:

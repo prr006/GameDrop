@@ -49,11 +49,30 @@ def merge_offer(existing: Offer, candidate: Offer) -> Offer:
     winner.description = winner.description or loser.description
     winner.claim_url = winner.claim_url or loser.claim_url
     winner.external_id = winner.external_id or loser.external_id
+    # A revealed real title beats a mystery placeholder.
+    if winner.mystery and not loser.mystery:
+        winner.title = loser.title
+        winner.mystery = False
+    # Every discovery source that reported the offer is credited.
+    merged_sources = list(dict.fromkeys(
+        [*winner.discovery_sources, *loser.discovery_sources]
+    ))
+    winner.discovery_sources = merged_sources
+    if winner.source_url is None:
+        winner.source_url = loser.source_url
     return winner
 
 
 def _title_key(offer: Offer) -> str:
     return f"{offer.store.value}:{slugify(offer.title)}"
+
+
+def _url_key(offer: Offer) -> str:
+    """Normalized product path of the claim URL (ignores query/fragments)."""
+    url = (offer.claim_url or "").split("?")[0].split("#")[0].rstrip("/").lower()
+    if not url.startswith("http"):
+        return ""
+    return url
 
 
 def dedupe(offers: list[Offer]) -> list[Offer]:
@@ -77,4 +96,28 @@ def dedupe(offers: list[Offer]) -> list[Offer]:
         else:
             position[tkey] = len(result)
             result.append(offer)
-    return result
+
+    # Third pass: same store + same claim URL path — for aggregator records
+    # that carry their own native id but point at the same product page.
+    # Only merges when the records clearly describe the same giveaway:
+    # matching normalized titles, a mystery placeholder, or a missing id.
+    by_url: dict[tuple, int] = {}
+    final: list[Offer] = []
+    for offer in result:
+        ukey = _url_key(offer)
+        pos = by_url.get((offer.store, ukey)) if ukey else None
+        if pos is not None and _same_giveaway(final[pos], offer):
+            final[pos] = merge_offer(final[pos], offer)
+        else:
+            if ukey and pos is None:
+                by_url[(offer.store, ukey)] = len(final)
+            final.append(offer)
+    return final
+
+
+def _same_giveaway(a: Offer, b: Offer) -> bool:
+    if a.mystery or b.mystery:
+        return True
+    if not a.external_id or not b.external_id:
+        return True
+    return slugify(a.title) == slugify(b.title)

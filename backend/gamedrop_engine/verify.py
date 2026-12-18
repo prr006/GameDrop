@@ -50,6 +50,15 @@ class Verifier:
     # -- public ------------------------------------------------------
 
     def verify(self, offer: RawOffer) -> VerificationResult:
+        # Discovery hints (store news RSS) are announcements, not structured
+        # store data — they stay unverified unless a structured store scan
+        # confirms the same offer (the dedupe merge then upgrades the record).
+        if (offer.metadata or {}).get("hint") is True:
+            return VerificationResult(
+                status=VerificationStatus.UNVERIFIED,
+                source=str((offer.metadata or {}).get("feed") or offer.source.value),
+                detail="announcement hint; not confirmed against structured store data",
+            )
         try:
             if offer.store is Store.STEAM:
                 return self._verify_steam(offer)

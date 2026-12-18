@@ -12,10 +12,13 @@ import httpx
 
 from . import __version__
 from .adapters import ADAPTERS
+from .adapters.isthereanydeal import IsThereAnyDealAdapter
+from .adapters.rss_hints import StoreNewsRssAdapter
 from .config import Settings
 from .engine import GiveawayEngine
 from .logging_utils import get_logger, setup_logging
 from .notify.fcm import FcmNotifier, NullNotifier
+from .state_store import FileStateStore
 from .storage.supabase import NullStore, SupabaseStore
 from .verify import Verifier
 
@@ -46,19 +49,46 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help="Write a JSON run report to this path",
     )
+    run.add_argument(
+        "--state-path",
+        default="",
+        help="Persistent notification-state JSON (default: $GAMEDROP_STATE_PATH "
+        "or backend/state/notification_state.json)",
+    )
     return parser
 
 
-def build_engine(settings: Settings, *, dry_run: bool) -> tuple[GiveawayEngine, httpx.Client]:
+def build_engine(
+    settings: Settings, *, dry_run: bool, state_path: str = ""
+) -> tuple[GiveawayEngine, httpx.Client]:
     client = httpx.Client(timeout=settings.http_timeout)
-    adapters = [
-        ADAPTERS[name](
-            client,
-            timeout=settings.http_timeout,
-            retries=settings.http_retries,
-        )
-        for name in settings.stores
-    ]
+    adapters = []
+    for name in settings.stores:
+        if name == "isthereanydeal":
+            adapters.append(
+                IsThereAnyDealAdapter(
+                    client,
+                    api_key=settings.itad_api_key,
+                    timeout=settings.http_timeout,
+                    retries=settings.http_retries,
+                )
+            )
+        elif name == "store-news-rss":
+            adapters.append(
+                StoreNewsRssAdapter(
+                    client,
+                    timeout=settings.http_timeout,
+                    retries=settings.http_retries,
+                )
+            )
+        else:
+            adapters.append(
+                ADAPTERS[name](
+                    client,
+                    timeout=settings.http_timeout,
+                    retries=settings.http_retries,
+                )
+            )
     verifier = Verifier(
         client, timeout=settings.http_timeout, retries=settings.http_retries
     )
@@ -94,7 +124,8 @@ def build_engine(settings: Settings, *, dry_run: bool) -> tuple[GiveawayEngine, 
             retries=settings.http_retries,
         )
 
-    return GiveawayEngine(adapters, verifier, store, notifier), client
+    state = FileStateStore(state_path or settings.state_path)
+    return GiveawayEngine(adapters, verifier, store, notifier, state=state), client
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,7 +143,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             object.__setattr__(settings, "stores", tuple(selected))
 
-        engine, client = build_engine(settings, dry_run=args.dry_run)
+        engine, client = build_engine(
+            settings, dry_run=args.dry_run, state_path=args.state_path or ""
+        )
         try:
             report = engine.run(dry_run=args.dry_run, report_path=args.json_report or None)
         finally:
@@ -130,6 +163,12 @@ def main(argv: list[str] | None = None) -> int:
                 f"new={source['new']} notified={source['notified']} "
                 f"errors={len(source['errors'])}"
             )
+            for err in source["errors"]:
+                print(f"    - {err}")
+        for event in summary.get("events", []):
+            print(f"  event[{event['kind']}]: {event['title']} ({event['store']})")
+        for note in summary.get("notifications", []):
+            print(f"  notify: {note['status']} {note['detail']}")
         return 0 if summary["status"] in {"success", "partial"} else 1
 
     return 2

@@ -1,75 +1,33 @@
-"""Adapter tests: GG.deals (discovery-only source)."""
+"""Adapter tests: GG.deals is intentionally NOT integrated.
+
+The official GG.deals API (https://gg.deals/api/) has no giveaway endpoint
+— only Game Prices (by Steam App ID) and Game Bundles — and its terms
+require links to lead to gg.deals pages rather than official store pages.
+Page scraping is not permitted. The adapter therefore reports the
+limitation and fetches nothing, and runs requested with the source fail
+loudly instead of silently returning empty results.
+"""
 
 from __future__ import annotations
 
-import httpx
-import pytest
 import respx
 
-from gamedrop_engine.adapters.ggdeals import FREE_GAMES_URL, GgDealsAdapter
-from gamedrop_engine.models import SourceKind, Store
-
-from conftest import load_fixture
+from gamedrop_engine.adapters.ggdeals import DOCUMENTED_LIMITATION, GgDealsAdapter
 
 
-@pytest.fixture
-def adapter(client):
-    return GgDealsAdapter(client, retries=1, sleep=lambda _s: None)
-
-
-@respx.mock
-def test_ggdeals_parses_html_deals(adapter):
-    respx.get(FREE_GAMES_URL).mock(
-        return_value=httpx.Response(200, text=load_fixture("ggdeals_free.html"))
-    )
+def test_ggdeals_adapter_reports_limitation_and_fetches_nothing(client):
+    adapter = GgDealsAdapter(client, retries=1, sleep=lambda _s: None)
     result = adapter.fetch()
-    assert result.ok
-    by_title = {o.title: o for o in result.offers}
-    # "Some DLC Pack" is filtered at discovery time (obvious add-on title).
-    assert set(by_title) == {
-        "Echoes of the Deep",
-        "Celestia: Void Runners",
-        "Driftland: The Magic Revival",
-    }
-
-    echoes = by_title["Echoes of the Deep"]
-    assert echoes.store is Store.GOG
-    assert echoes.source is SourceKind.GGDEALS
-    # Claim URLs are NEVER taken from the aggregator — only official stores.
-    assert echoes.claim_url is None
-    assert echoes.metadata["needs_official_verification"] is True
-
-    celestia = by_title["Celestia: Void Runners"]
-    assert celestia.store is Store.EPIC
-    drifland = by_title["Driftland: The Magic Revival"]
-    assert drifland.store is Store.STEAM
-
-
-@respx.mock
-def test_ggdeals_json_state_parsing(adapter):
-    page = (
-        '<html><script>window.__INITIAL_STATE__ = {"deals": ['
-        '{"title": "Echoes of the Deep", "store": "GOG", "slug": "echoes-of-the-deep"},'
-        '{"title": "Not A Store Game", "store": "itch.io"}'
-        "]};</script></html>"
-    )
-    respx.get(FREE_GAMES_URL).mock(return_value=httpx.Response(200, text=page))
-    result = adapter.fetch()
-    assert [o.title for o in result.offers] == ["Echoes of the Deep"]
-    assert result.offers[0].store is Store.GOG
-
-
-@respx.mock
-def test_ggdeals_outage_reported(adapter):
-    respx.get(FREE_GAMES_URL).mock(return_value=httpx.Response(503))
-    result = adapter.fetch()
+    assert result.offers == []
     assert not result.ok
-    assert result.offers == []
+    assert "no giveaway endpoint" in result.errors[0]
+    assert result.errors[0] == DOCUMENTED_LIMITATION
 
 
 @respx.mock
-def test_ggdeals_unparseable_page_is_empty_not_fatal(adapter):
-    respx.get(FREE_GAMES_URL).mock(return_value=httpx.Response(200, text="<html>no deals</html>"))
+def test_ggdeals_adapter_makes_no_http_requests(client):
+    # No routes are registered: any real request would raise.
+    adapter = GgDealsAdapter(client, retries=1, sleep=lambda _s: None)
     result = adapter.fetch()
-    assert result.ok
     assert result.offers == []
+    assert respx.calls.call_count == 0

@@ -11,11 +11,17 @@ from typing import Any
 
 
 class Store(str, Enum):
-    """Authoritative game stores supported by GameDrop."""
+    """Recognised game stores where a free-to-keep offer can be claimed."""
 
     EPIC = "epic"
     STEAM = "steam"
     GOG = "gog"
+    HUMBLE = "humble"
+    FANATICAL = "fanatical"
+    ITCH = "itch"
+    INDIEGALA = "indiegala"
+    UBISOFT = "ubisoft"
+    EA = "ea"
 
     @classmethod
     def parse(cls, value: str | None) -> "Store | None":
@@ -30,17 +36,34 @@ class Store(str, Enum):
             "gog": cls.GOG,
             "gog.com": cls.GOG,
             "gog galaxy": cls.GOG,
+            "humble": cls.HUMBLE,
+            "humble bundle": cls.HUMBLE,
+            "humblebundle": cls.HUMBLE,
+            "fanatical": cls.FANATICAL,
+            "itch.io": cls.ITCH,
+            "itch": cls.ITCH,
+            "indiegala": cls.INDIEGALA,
+            "indie gala": cls.INDIEGALA,
+            "ubisoft": cls.UBISOFT,
+            "ubisoft connect": cls.UBISOFT,
+            "uplay": cls.UBISOFT,
+            "ea": cls.EA,
+            "origin": cls.EA,
+            "ea app": cls.EA,
+            "electronic arts": cls.EA,
         }
         return aliases.get(normalized)
 
 
 class SourceKind(str, Enum):
-    """Where a candidate offer was discovered."""
+    """Where a candidate offer was discovered (never where it is claimed)."""
 
     EPIC = "epic"
     STEAM = "steam"
     GOG = "gog"
     GGDEALS = "ggdeals"
+    ITAD = "isthereanydeal"
+    RSS = "store-news-rss"
 
 
 class VerificationStatus(str, Enum):
@@ -84,6 +107,7 @@ class RawOffer:
     ends_at: datetime | None = None
     price_original: float | None = None   # in store currency units, if known
     price_current: float | None = None
+    source_url: str | None = None          # original source page (attribution)
     metadata: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -141,6 +165,20 @@ class Offer:
         )
     )
     discovered_at: datetime = field(default_factory=utcnow)
+    last_checked_at: datetime = field(default_factory=utcnow)
+    source_url: str | None = None
+    #: Every discovery source that reported this offer (e.g. ["epic",
+    #: "isthereanydeal", "store-news-rss"]). Claiming store stays `store`.
+    discovery_sources: list[str] = field(default_factory=list)
+    #: True while the official store hides the real title (mystery games).
+    mystery: bool = False
+
+    @property
+    def display_title(self) -> str:
+        """User-facing title. Mystery games stay undisclosed until revealed."""
+        if self.mystery:
+            return "Undisclosed — Mystery Giveaway"
+        return self.title
 
     @property
     def is_pushable(self) -> bool:
@@ -169,7 +207,31 @@ class Offer:
             "verification_detail": self.verification.detail,
             "verified_at": self.verification.verified_at.isoformat(),
             "discovered_at": self.discovered_at.isoformat(),
+            "last_checked_at": self.last_checked_at.isoformat(),
             "source": self.source.value,
+            "source_url": self.source_url,
+            "discovery_sources": list(self.discovery_sources),
+            "mystery": self.mystery,
+        }
+
+
+@dataclass
+class NotificationEvent:
+    """A notification the user should receive for an offer."""
+
+    kind: str            # new | revealed | expiring | claimable
+    offer: Offer
+    detail: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "fingerprint": self.offer.fingerprint,
+            "title": self.offer.display_title,
+            "store": self.offer.store.value,
+            "claim_url": self.offer.claim_url,
+            "ends_at": self.offer.ends_at.isoformat() if self.offer.ends_at else None,
+            "detail": self.detail,
         }
 
 
@@ -212,6 +274,8 @@ class RunReport:
     sources: list[SourceReport] = field(default_factory=list)
     offers: list[Offer] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    events: list[NotificationEvent] = field(default_factory=list)
+    notifications: list[NotifyResult] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -223,5 +287,9 @@ class RunReport:
             "sources": [s.to_dict() for s in self.sources],
             "offer_count": len(self.offers),
             "offers": [o.to_record() for o in self.offers],
+            "events": [e.to_dict() for e in self.events],
+            "notifications": [
+                {"status": n.status, "detail": n.detail} for n in self.notifications
+            ],
             "errors": self.errors,
         }

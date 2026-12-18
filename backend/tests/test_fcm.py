@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from gamedrop_engine.models import Offer, SourceKind, Store, utcnow
+from gamedrop_engine.models import NotificationEvent, Offer, SourceKind, Store, utcnow
 from gamedrop_engine.notify.fcm import FCM_URL, FcmNotifier, NullNotifier
 
 
@@ -53,7 +53,9 @@ def test_notify_sends_to_all_and_store_topics(client, monkeypatch):
         topics.append(body["message"]["topic"])
         assert body["message"]["data"]["claim_url"].startswith("https://store.epicgames.com/")
         assert body["message"]["android"]["notification"]["channel_id"] == "gamedrop-offers"
-        assert body["message"]["android"]["notification"]["click_action"].startswith("https://")
+        # Tap opens the offer details inside the app (deep link), where the
+        # Claim button then opens the official store page.
+        assert body["message"]["android"]["notification"]["click_action"].startswith("gamedrop://offer/")
     assert set(topics) == {"offers-all", "offers-epic"}
 
 
@@ -98,13 +100,13 @@ def test_null_notifier_never_pretends():
 
 
 def test_message_body_mentions_deadline_when_known():
-    body = FcmNotifier._body(sample_offer())
+    body = FcmNotifier._body(NotificationEvent(kind="new", offer=sample_offer()))
     assert "until" in body and "UTC" in body
 
 
 def test_message_body_without_deadline_does_not_invent_one():
     offer = sample_offer()
     offer.ends_at = None
-    body = FcmNotifier._body(offer)
+    body = FcmNotifier._body(NotificationEvent(kind="new", offer=offer))
     assert "until" not in body
     assert "limited time" in body

@@ -20,7 +20,7 @@ import httpx
 
 from ..http_utils import SourceUnavailableError, request_with_retries
 from ..logging_utils import get_logger
-from ..models import NotifyResult, Offer
+from ..models import NotificationEvent, NotifyResult, Offer
 
 log = get_logger("notify")
 
@@ -30,6 +30,7 @@ SCOPES = ["https://www.googleapis.com/auth/firebase.messaging"]
 
 class Notifier(Protocol):
     def notify_new_offer(self, offer: Offer) -> NotifyResult: ...
+    def notify_event(self, event: NotificationEvent) -> NotifyResult: ...
 
 
 class NullNotifier:
@@ -40,9 +41,15 @@ class NullNotifier:
         self.results: list[NotifyResult] = []
 
     def notify_new_offer(self, offer: Offer) -> NotifyResult:
+        return self.notify_event(NotificationEvent(kind="new", offer=offer))
+
+    def notify_event(self, event: NotificationEvent) -> NotifyResult:
         result = NotifyResult(status="skipped", detail=self.reason)
         self.results.append(result)
-        log.info("notification skipped", extra={"offer": offer.title, "status": result.status})
+        log.info(
+            "notification skipped",
+            extra={"offer": event.offer.title, "event": event.kind, "status": result.status},
+        )
         return result
 
 
@@ -88,6 +95,10 @@ class FcmNotifier:
     # -- dispatch ----------------------------------------------------
 
     def notify_new_offer(self, offer: Offer) -> NotifyResult:
+        return self.notify_event(NotificationEvent(kind="new", offer=offer))
+
+    def notify_event(self, event: NotificationEvent) -> NotifyResult:
+        offer = event.offer
         # One FCM message per topic (HTTP v1 targets a single topic per send).
         topics = ["offers-all", f"offers-{offer.store.value}"]
         message_ids: list[str] = []
@@ -99,7 +110,7 @@ class FcmNotifier:
             return result
 
         for topic in topics:
-            message = self._message(offer, topic)
+            message = self._message(event, topic)
             try:
                 response = request_with_retries(
                     self.client,
@@ -136,27 +147,30 @@ class FcmNotifier:
         log.info("notification dispatch", extra={"offer": offer.title, "status": result.status})
         return result
 
-    def _message(self, offer: Offer, topic: str) -> dict[str, Any]:
+    def _message(self, event: NotificationEvent, topic: str) -> dict[str, Any]:
+        offer = event.offer
         return {
             "message": {
                 "topic": topic,
                 "android": {
                     "priority": "high",
                     "notification": {
-                        "title": f"Free to keep: {offer.title}",
-                        "body": self._body(offer),
-                        "click_action": offer.claim_url,
+                        "title": self._title(event),
+                        "body": self._body(event),
+                        "click_action": f"gamedrop://offer/{offer.fingerprint}",
                         "channel_id": "gamedrop-offers",
                     },
                 },
                 "data": {
-                    "type": "new_offer",
+                    "type": event.kind,
                     "fingerprint": offer.fingerprint,
-                    "title": offer.title,
+                    "title": offer.display_title,
                     "store": offer.store.value,
                     "claim_url": offer.claim_url,
                     "ends_at": offer.ends_at.isoformat() if offer.ends_at else "",
                     "cover_url": offer.cover_url or "",
+                    "source_url": offer.source_url or "",
+                    "detail": event.detail,
                 },
                 "webpush": {
                     "fcm_options": {"link": offer.claim_url},
@@ -165,14 +179,31 @@ class FcmNotifier:
         }
 
     @staticmethod
-    def _body(offer: Offer) -> str:
+    def _title(event: NotificationEvent) -> str:
+        titles = {
+            "new": f"Free to keep: {event.offer.display_title}",
+            "revealed": f"Mystery game revealed: {event.offer.display_title}",
+            "expiring": f"Ending soon: {event.offer.display_title}",
+            "claimable": f"Now claimable: {event.offer.display_title}",
+        }
+        return titles.get(event.kind, f"GameDrop: {event.offer.display_title}")
+
+    @staticmethod
+    def _body(event: NotificationEvent) -> str:
+        offer = event.offer
         store_name = offer.store.value.title()
+        if event.kind == "expiring":
+            return f"{offer.display_title} leaves {store_name} soon. Tap to claim."
+        if event.kind == "revealed":
+            return f"The mystery giveaway is {offer.title} on {store_name}. Tap to claim."
+        if event.kind == "claimable":
+            return f"{offer.display_title} can now be claimed on {store_name}."
         if offer.ends_at:
             return (
-                f"{offer.title} is free to keep on {store_name} "
+                f"{offer.display_title} is free to keep on {store_name} "
                 f"until {offer.ends_at.date().isoformat()} UTC. Tap to claim."
             )
         return (
-            f"{offer.title} is free to keep on {store_name} "
+            f"{offer.display_title} is free to keep on {store_name} "
             f"for a limited time. Tap to claim."
         )

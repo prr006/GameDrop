@@ -12,7 +12,14 @@ except ImportError:  # pragma: no cover - dotenv is a hard dep, this is a fallba
     load_dotenv = None  # type: ignore[assignment]
 
 
-VALID_STORES = ("epic", "steam", "gog", "ggdeals")
+VALID_STORES = (
+    "epic",
+    "steam",
+    "gog",
+    "isthereanydeal",
+    "store-news-rss",
+    "ggdeals",
+)
 
 
 def _load_env_file() -> None:
@@ -27,6 +34,8 @@ class Settings:
     supabase_anon_key: str = ""
     fcm_project_id: str = ""
     fcm_service_account_json: str = ""
+    itad_api_key: str = ""
+    state_path: str = "backend/state/notification_state.json"
     stores: tuple[str, ...] = VALID_STORES
     http_timeout: float = 20.0
     http_retries: int = 3
@@ -50,6 +59,10 @@ class Settings:
             supabase_anon_key=environ.get("SUPABASE_ANON_KEY", ""),
             fcm_project_id=environ.get("FCM_PROJECT_ID", ""),
             fcm_service_account_json=environ.get("FCM_SERVICE_ACCOUNT_JSON", ""),
+            itad_api_key=environ.get("ITAD_API_KEY", ""),
+            state_path=environ.get(
+                "GAMEDROP_STATE_PATH", "backend/state/notification_state.json"
+            ),
             stores=stores,
             http_timeout=float(environ.get("GAMEDROP_HTTP_TIMEOUT", "20")),
             http_retries=int(environ.get("GAMEDROP_HTTP_RETRIES", "3")),
@@ -77,6 +90,8 @@ class Settings:
             "supabase_anon_key": "<set>" if self.supabase_anon_key else "<unset>",
             "fcm_project_id": self.fcm_project_id or "<unset>",
             "fcm_service_account_json": "<set>" if self.has_fcm else "<unset>",
+            "itad_api_key": "<set>" if self.itad_api_key else "<unset>",
+            "state_path": self.state_path,
             "stores": list(self.stores),
             "http_timeout": self.http_timeout,
             "http_retries": self.http_retries,

@@ -25,6 +25,9 @@ EXCLUSION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("subscription_only", re.compile(r"\b(subscription|game\s*pass|ps\s*plus|ea\s*play)\b", re.IGNORECASE)),
     ("dlc_addon", re.compile(r"\b(dlc|add[-\s]?on|expansion|soundtrack|ost|pack|bundle|skin|cosmetic)\b", re.IGNORECASE)),
     ("discount_only", re.compile(r"\b(\d{1,2}%\s*off|sale|deal\s+of\s+the\s+week|weekend\s+deal)\b", re.IGNORECASE)),
+    ("playtest_beta", re.compile(r"\b(playtest|play\s+test|closed\s+beta|open\s+beta|beta\s+key|beta\s+access)\b", re.IGNORECASE)),
+    ("sweepstakes", re.compile(r"\b(sweepstake|raffle|lottery|win\s+a\s+(copy|key|prize)|key\s+drop|giveaway\s+key|instant\s+win)\b", re.IGNORECASE)),
+    ("loot_items", re.compile(r"\b(in-?game\s+(item|loot|content)|skin\s+pack|currency\s+pack|weapon\s+pack)\b", re.IGNORECASE)),
 )
 
 # Metadata hints that the item is not a base game.
@@ -52,6 +55,13 @@ def looks_like_full_game(offer: RawOffer) -> tuple[bool, str]:
     # Epic marks base games as offerType BASE_GAME / category "games".
     if meta.get("is_base_game") is False:
         return False, "not_base_game"
+    # Sweepstakes, key draws and subscription bundles are never free-to-keep.
+    if meta.get("requires_draw") is True:
+        return False, "requires_draw"
+    if meta.get("requires_subscription") is True:
+        return False, "requires_subscription"
+    if meta.get("is_loot") is True:
+        return False, "in_game_loot"
     for code, pattern in EXCLUSION_PATTERNS:
         if pattern.search(_text_blob(offer)):
             return False, f"excluded_pattern:{code}"
