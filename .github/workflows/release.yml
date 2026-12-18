@@ -121,21 +121,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          NOTES="GameDrop $TAG — free-to-keep PC game giveaway tracker."
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --title "GameDrop $TAG" \
-              --notes "$NOTES" \
-              release-assets/app-release.apk \
-              release-assets/SHA256SUMS.txt \
-              release-assets/apk-badging.txt \
-              release-assets/screenshots/dashboard.png \
-              release-assets/screenshots/details.png \
-              release-assets/screenshots/history.png \
-              release-assets/screenshots/notifications.png \
-              release-assets/screenshots/settings.png
-          else
-            gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt release-assets/apk-badging.txt release-assets/screenshots/*.png --clobber
+          set +e
+          {
+            NOTES="GameDrop $TAG — free-to-keep PC game giveaway tracker."
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" \
+                --title "GameDrop $TAG" \
+                --notes "$NOTES" \
+                release-assets/app-release.apk \
+                release-assets/SHA256SUMS.txt \
+                release-assets/apk-badging.txt \
+                release-assets/screenshots/dashboard.png \
+                release-assets/screenshots/details.png \
+                release-assets/screenshots/history.png \
+                release-assets/screenshots/notifications.png \
+                release-assets/screenshots/settings.png
+            else
+              gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt release-assets/apk-badging.txt release-assets/screenshots/*.png --clobber
+            fi
+            echo "::notice::release URL: $(gh release view "$TAG" --json url --jq .url)"
+            gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
+          } > release_step.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            { echo "--- release step log ---"; tail -60 release_step.log; } > release_tail.txt
+            python3 tool/ci_report.py --stderr-tail release_tail.txt
           fi
-          echo "::notice::release URL: $(gh release view "$TAG" --json url --jq .url)"
-          gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
+          cat release_step.log
+          exit $STATUS
