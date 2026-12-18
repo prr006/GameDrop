@@ -36,17 +36,6 @@ void main() {
     HttpOverrides.global = null;
   });
 
-  // The image HTTP provider is a painting debug variable: it must be
-  // unset again before the test framework verifies invariants.
-  setUp(() {
-    debugNetworkImageHttpClientProvider =
-        () => FakeImageHttpOverrides(images).createHttpClient(null);
-  });
-
-  tearDown(() {
-    debugNetworkImageHttpClientProvider = null;
-  });
-
   Future<void> pumpPhone(WidgetTester tester, Widget app) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3.0;

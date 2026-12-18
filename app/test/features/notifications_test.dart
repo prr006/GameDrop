@@ -3,9 +3,10 @@ import 'package:gamedrop/data/services/push_service.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
-import 'dashboard_test.dart' show appWith, buildRepo;
+import 'dashboard_test.dart' show appWith, buildRepo, installFakeImageHttp;
 
 void main() {
+  installFakeImageHttp();
   testWidgets('foreground push messages are recorded in history', (tester) async {
     final repo = await buildRepo(fixtureOffers);
     final push = FakePushService();

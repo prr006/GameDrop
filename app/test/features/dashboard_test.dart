@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/app.dart';
@@ -8,6 +10,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
+import '../screenshots/screenshot_support.dart';
+
+/// Serves cover images from the fake HTTP client so tests never touch the
+/// network and never leave image loads pending.
+void installFakeImageHttp() {
+  setUpAll(() {
+    HttpOverrides.global = FakeImageHttpOverrides(const {});
+  });
+
+  tearDownAll(() {
+    HttpOverrides.global = null;
+  });
+}
+
+/// Scrolls [finder] into view (cards sit below the fold on the default
+/// 800x600 test surface) and taps it.
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
 
 Future<OfferRepository> buildRepo(List<GameOffer> offers) async {
   SharedPreferences.setMockInitialValues({});
@@ -31,6 +55,8 @@ Widget appWith(OfferRepository repo, {FakePushService? push, FakeStoreLinkLaunch
 }
 
 void main() {
+  installFakeImageHttp();
+
   testWidgets('renders active giveaways, upcoming and newly discovered',
       (tester) async {
     final repo = await buildRepo(fixtureOffers);
@@ -52,7 +78,7 @@ void main() {
     await tester.pumpWidget(appWith(repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Steam'));
+    await tapVisible(tester, find.text('Steam'));
     await tester.pumpAndSettle();
 
     expect(find.text('Celestia: Void Runners'), findsNothing);
@@ -78,13 +104,13 @@ void main() {
     await tester.pumpWidget(appWith(repo, launcher: launcher));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Celestia: Void Runners').first);
+    await tapVisible(tester, find.text('Celestia: Void Runners').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Claim on Epic Games Store'), findsOneWidget);
     expect(find.text('Verification'), findsOneWidget);
 
-    await tester.tap(find.text('Claim on Epic Games Store'));
+    await tapVisible(tester, find.text('Claim on Epic Games Store'));
     await tester.pumpAndSettle();
     expect(launcher.opened.single, celestia.claimUrl);
   });
@@ -140,7 +166,7 @@ void main() {
 
     expect(find.text('Stores to notify'), findsOneWidget);
     final epicSwitch = find.byType(Switch).first;
-    await tester.tap(epicSwitch);
+    await tapVisible(tester, epicSwitch);
     await tester.pumpAndSettle();
 
     expect(push.topics['epic'], isFalse);
