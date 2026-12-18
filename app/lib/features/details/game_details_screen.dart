@@ -16,7 +16,7 @@ class GameDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now().toUtc();
+    final now = AppClock.now();
     return Scaffold(
       appBar: AppBar(
         title: Text(offer.store.label),

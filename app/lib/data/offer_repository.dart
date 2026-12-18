@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/format.dart';
 import 'api/direct_store_api.dart';
 import 'api/supabase_api.dart';
 import 'local/local_store.dart';
@@ -141,5 +142,5 @@ class OfferRepository extends ChangeNotifier {
   }
 
   /// Live countdown tick so countdown labels stay fresh.
-  static DateTime now() => DateTime.now().toUtc();
+  static DateTime now() => AppClock.now();
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/format.dart';
 import '../../data/models/game_offer.dart';
 import '../app_scope.dart';
 import '../dashboard/widgets/offer_card.dart';
@@ -12,7 +13,7 @@ class HistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now().toUtc();
+    final now = AppClock.now();
     final repo = AppScope.of(context).repository;
     final all = repo.offers;
     final expired = all

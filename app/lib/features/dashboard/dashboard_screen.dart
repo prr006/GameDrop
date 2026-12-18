@@ -23,14 +23,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _search = TextEditingController();
   GameStore? _storeFilter;
   Timer? _ticker;
-  DateTime _now = DateTime.now().toUtc();
+  DateTime _now = AppClock.now();
   bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now().toUtc());
+      if (mounted) setState(() => _now = AppClock.now());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }

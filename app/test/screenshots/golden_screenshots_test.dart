@@ -11,39 +11,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:gamedrop/core/format.dart';
+
 import '../helpers/fixtures.dart';
 import '../features/dashboard_test.dart' show appWith, buildRepo;
 import 'screenshot_support.dart';
 
-/// Compares goldens with a small pixel tolerance.
-///
-/// The dashboard and history screens render live countdown/relative-time
-/// labels from the real clock, so two runs one second apart can differ in
-/// a handful of glyph pixels. Real layout breakage moves far more pixels
-/// than this threshold.
-class _TolerantComparator extends GoldenFileComparator {
-  _TolerantComparator(this._inner);
-
-  final GoldenFileComparator _inner;
-  static const double _tolerance = 0.005; // 0.5% of all pixels
-
-  @override
-  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final result = await GoldenFileComparator.compareLists(
-      imageBytes,
-      await _inner.getGoldenBytes(golden),
-    );
-    if (result.passed) return true;
-    return result.diffPercent <= _tolerance;
-  }
-
-  @override
-  Future<void> update(Uri golden, Uint8List imageBytes) =>
-      _inner.update(golden, imageBytes);
-}
-
 void main() {
-  goldenFileComparator = _TolerantComparator(goldenFileComparator);
+  // Freeze the app clock so countdown/relative-time labels render the same
+  // glyphs on every run (the goldens must be pixel-stable).
+  setUpAll(() {
+    AppClock.now = () => DateTime.utc(2026, 12, 17, 12);
+  });
+
+  tearDownAll(() {
+    AppClock.now = () => DateTime.now().toUtc();
+  });
+
   final images = <String, Uint8List>{
     'https://covers.gamedrop.test/celestia.jpg':
         File('test/covers/celestia.jpg').readAsBytesSync(),

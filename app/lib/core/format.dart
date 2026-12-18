@@ -1,3 +1,12 @@
+/// Overridable app clock so tests (notably golden screenshots) can freeze
+/// time and get pixel-stable renders of countdown and relative-time labels.
+class AppClock {
+  AppClock._();
+
+  /// The current instant in UTC. Tests may replace this.
+  static DateTime Function() now = () => DateTime.now().toUtc();
+}
+
 /// Date, countdown and relative-time formatting helpers.
 ///
 /// Deliberately dependency-free (no intl) to keep the build small and
@@ -29,7 +38,7 @@ class Format {
   /// Countdown text: "6d 4h left", "3h 12m left", "22m left", "Ended".
   static String countdown(DateTime? endsAt, {DateTime? now}) {
     if (endsAt == null) return 'End date unconfirmed';
-    final reference = (now ?? DateTime.now().toUtc());
+    final reference = (now ?? AppClock.now());
     final diff = endsAt.toUtc().difference(reference.toUtc());
     if (diff.isNegative) return 'Ended';
     final days = diff.inDays;
@@ -44,7 +53,7 @@ class Format {
   /// "2 days ago", "5 minutes ago", "just now".
   static String relative(DateTime? time, {DateTime? now}) {
     if (time == null) return 'Unknown';
-    final reference = (now ?? DateTime.now().toUtc());
+    final reference = (now ?? AppClock.now());
     final diff = reference.toUtc().difference(time.toUtc());
     if (diff.inMinutes < 1) return 'just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes} minute${diff.inMinutes == 1 ? '' : 's'} ago';
