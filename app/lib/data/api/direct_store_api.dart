@@ -312,12 +312,19 @@ class DirectStoreApi {
         throw Exception('Steam search HTTP ${response.statusCode}');
       }
       final payload = jsonDecode(response.body) as Map<String, dynamic>;
-      // Current vintage: {"desc": …, "items": [{id, name, …}]}.
+      // Current vintage: {"desc": …, "items": [{name, logo}]} — the appid
+      // is only present inside the logo CDN URL (/apps/{id}/…).
       final items = payload['items'];
       if (items is List) {
         for (final item in items) {
           final map = item as Map<String, dynamic>;
-          final id = '${map['id'] ?? ''}'.trim();
+          var id = '${map['id'] ?? ''}'.trim();
+          if (id.isEmpty) {
+            id = RegExp(r'/apps/(\d+)/')
+                    .firstMatch('${map['logo'] ?? ''}')
+                    ?.group(1) ??
+                '';
+          }
           if (id.isEmpty) continue;
           candidates.putIfAbsent(id, () => '${map['name'] ?? ''}'.trim());
         }

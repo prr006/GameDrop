@@ -409,9 +409,10 @@ const _steamSearchPayload = r'''
 
 const _steamSearchItemsPayload = '''
 {
-  "desc": "0 items match your search",
+  "desc": "1 items match your search",
   "items": [
-    {"id": 777001, "name": "Driftland: The Magic Revival", "discount_percent": 100}
+    {"name": "Driftland: The Magic Revival",
+     "logo": "https://cdn.akamai.steamstatic.com/steam/apps/777001/header.jpg"}
   ]
 }
 ''';

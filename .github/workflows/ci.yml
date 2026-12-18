@@ -127,8 +127,9 @@ jobs:
           TEST_STATUS=$?
           tail -40 test_expanded.txt
 
+          tail -130 test_expanded.txt > test_window.txt
           python3 ../tool/ci_report.py --analyze analyze.txt \
-            --stderr-tail test_expanded.txt --stderr-tail goldens_gen.txt
+            --stderr-tail test_window.txt --stderr-tail goldens_gen.txt
           REPORT_STATUS=$?
 
           if [ "$ANALYZE_STATUS" != "0" ] || [ "$TEST_STATUS" != "0" ] || [ "$GOLDEN_STATUS" != "0" ] || [ "$REPORT_STATUS" != "0" ]; then
