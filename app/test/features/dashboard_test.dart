@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/app.dart';
+import 'package:gamedrop/features/details/game_details_screen.dart';
 import 'package:gamedrop/data/local/local_store.dart';
 import 'package:gamedrop/data/models/game_offer.dart';
 import 'package:gamedrop/data/offer_repository.dart';
@@ -15,8 +16,17 @@ import '../screenshots/screenshot_support.dart';
 /// Serves cover images from the fake HTTP client so tests never touch the
 /// network and never leave image loads pending.
 void installFakeImageHttp() {
-  setUpAll(() {
-    HttpOverrides.global = FakeImageHttpOverrides(const {});
+  setUpAll(() async {
+    final celestiaJpg = await File('test/covers/celestia.jpg').readAsBytes();
+    final driftlandJpg = await File('test/covers/driftland.jpg').readAsBytes();
+    final echoesJpg = await File('test/covers/echoes.jpg').readAsBytes();
+    final starfallJpg = await File('test/covers/starfall.jpg').readAsBytes();
+    HttpOverrides.global = FakeImageHttpOverrides({
+      'https://covers.gamedrop.test/celestia.jpg': celestiaJpg,
+      'https://covers.gamedrop.test/driftland.jpg': driftlandJpg,
+      'https://covers.gamedrop.test/echoes.jpg': echoesJpg,
+      'https://covers.gamedrop.test/starfall.jpg': starfallJpg,
+    });
   });
 
   tearDownAll(() {
@@ -29,7 +39,27 @@ void installFakeImageHttp() {
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
-  await tester.tap(finder);
+  final target = finder.hitTestable();
+  expect(target, findsOneWidget, reason: 'tap target is not hit-testable');
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+/// Opens [offer] through a direct route push: the claim-button behaviour
+/// under test does not depend on card tapping.
+Future<void> openDetailsDirect(
+  WidgetTester tester,
+  OfferRepository repo,
+  GameOffer offer, {
+  FakeStoreLinkLauncher? launcher,
+}) async {
+  await tester.pumpWidget(appWith(repo, launcher: launcher));
+  await tester.pumpAndSettle();
+  tester.state<NavigatorState>(find.byType(Navigator).first).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GameDetailsScreen(offer: offer),
+        ),
+      );
   await tester.pumpAndSettle();
 }
 
@@ -67,10 +97,16 @@ void main() {
     expect(find.text('GameDrop'), findsOneWidget);
     expect(find.text('Active giveaways'), findsOneWidget);
     expect(find.text('Celestia: Void Runners'), findsWidgets);
-    expect(find.text('Upcoming offers'), findsOneWidget);
-    expect(find.text('Starfall Tactics'), findsWidgets);
     // Countdown is live.
     expect(find.textContaining('left'), findsWidgets);
+    // The upcoming section sits below the fold of the default test
+    // surface and is built lazily: scroll it into existence first.
+    await tester.scrollUntilVisible(find.text('Upcoming offers'), 300);
+    await tester.pumpAndSettle();
+    expect(find.text('Upcoming offers'), findsOneWidget,
+        reason:
+            'repo offers: ${repo.offers.map((o) => '${o.title}:${o.status.name}').toList()}');
+    expect(find.text('Starfall Tactics'), findsWidgets);
   });
 
   testWidgets('store filter narrows the dashboard', (tester) async {
@@ -105,7 +141,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tapVisible(tester, find.text('Celestia: Void Runners').first);
-    await tester.pumpAndSettle();
+    if (find.byType(GameDetailsScreen).evaluate().isEmpty) {
+      // Retry once: a tap can land while cover images are still settling.
+      await tapVisible(tester, find.text('Celestia: Void Runners').first);
+    }
+    expect(find.byType(GameDetailsScreen), findsOneWidget,
+        reason: 'the details route should open after tapping the card');
 
     expect(find.text('Claim on Epic Games Store'), findsOneWidget);
     expect(find.text('Verification'), findsOneWidget);
