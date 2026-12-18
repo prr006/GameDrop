@@ -1,6 +1,12 @@
 # GameDrop
 
-**A cloud-powered free-to-keep PC game giveaway tracker for Android.**
+**A free-to-keep PC game giveaway tracker for Android — works standalone.**
+
+> **Current release: [v1.0.1](https://github.com/prr006/GameDrop/releases/tag/v1.0.1)** —
+> the app retrieves real giveaways directly from the Epic Games Store,
+> Steam and GOG on its own: no Supabase, no Firebase, no login, no server
+> of yours required. Cloud features (cross-device sync, push) remain
+> optional add-ons.
 
 GameDrop automatically discovers limited-time free-to-keep PC games on the
 **Epic Games Store**, **Steam** and **GOG** (with **GG.deals** as an extra
@@ -10,6 +16,64 @@ you, on the official store. GameDrop never signs in to accounts and never
 claims games automatically.
 
 ---
+
+## v1.0.1 — giveaway feed fix (root causes found and fixed)
+
+v1.0.0 installed and launched but showed an empty dashboard. The failure
+was real, and reproduced at three layers. What was wrong and what changed:
+
+| # | Root cause (confirmed) | Fix |
+| --- | --- | --- |
+| 1 | Epic claim URLs were built only from `productSlug`/`urlSlug` — modern payloads leave both null (slugs live in `offerMappings`/`catalogNs.mappings`, and live payloads even send `productSlug: []`), so every Epic offer had an empty claim URL and was silently dropped | Slug resolution walks all four fields and only accepts real non-empty strings |
+| 2 | Per-source HTTP/parse errors were swallowed (`catch (_) {}`), so any network or payload problem looked identical to "no giveaways" | Every source reports OK/failed with a reason ("network unreachable", "timed out", "response could not be parsed", "store unavailable (HTTP n)") and the dashboard shows labelled errors with Retry |
+| 3 | There was no direct Steam adapter at all (Steam data only existed in the optional cloud feed) | Direct Steam discovery (search + specials) with per-candidate `appdetails` verification |
+| 4 | A failed scan wiped the locally cached offers | Cache is preserved when live sources fail; the dashboard loads cache first, then refreshes |
+| 5 | No manual refresh; empty state conflated "checked, none qualifying" with failures | Refresh button in the dashboard header; four distinct empty states (scanning / none qualifying / filtered / stores unreachable) |
+
+**Live verification (CI run 50224807032, 2026-12-17 — real HTTP traffic from
+the GitHub runner through the production parsers):**
+
+```
+RAW epic: HTTP 200, 2 elements
+RAW epic element: "My Time at Sandrock" resolvedSlug="my-time-at-sandrock" …
+                 windows= [active 2026-12-17T16:00Z..2026-12-18T16:00Z disc=0]
+RAW epic element: "Mystery Game 3 - Holiday Sale 2026" … [upcoming …]
+RAW steam-search: HTTP 200, 4 items (current {name, logo} vintage parsed)
+RAW steam-featured: HTTP 200, 10 specials, 0 at 100%
+RAW gog-free: HTTP 200, 0 products (filter answered; nothing free right now)
+SCAN Epic Games Store: OK (2 qualifying)   ← claimable NOW at scan time
+SCAN Steam: OK (0 qualifying)              ← checked, no 100%-off promos live
+SCAN GOG: OK (0 qualifying)                ← checked, no free games live
+SCAN RESULT: 2 qualifying giveaway(s)
+```
+
+The same probe (`app/test/live_probe_test.dart`, gated behind `LIVE_PROBE=1`)
+runs on every CI push — direct scanning is verified against the live stores,
+not asserted from unit tests. Two live-shape discoveries it forced into the
+parsers: Epic zeroes `price.totalPrice.originalPrice` while a promo window
+is open (so price cannot separate free-to-play there), and Steam search now
+returns structured `items` (with appids only inside the logo URL) instead
+of `results_html`.
+
+**Honest limitations**
+
+- **GG.deals is not queried by the app** — it has no public API and its
+  terms restrict automated access. The optional Python backend adapter for
+  it remains opt-in and default-off.
+- **Steam/GOG offers have no official end date** — the app shows them as
+  *unconfirmed* and never invents deadlines; stale entries stay until the
+  next successful refresh removes/keeps them by store evidence.
+- **Epic "Mystery Game" placeholders** (title not yet revealed, no price,
+  window in `upcomingPromotionalOffers`) appear under *Upcoming* and become
+  claimable after the reveal.
+- **Free-to-play exclusion** is enforced where free listings include F2P
+  titles (Steam `is_free`, GOG always-free filter via `isFree`/`baseAmount`);
+  Epic's `freeGamesPromotions` only carries promotional campaigns, so its
+  strictness comes from the 100%-discount rule, name-hint bans (demo/trial/
+  free weekend/playtest/beta) and the DLC rules.
+- **`engine-check.yml` cron can only run after this branch is merged to
+  `main`** (GitHub does not schedule workflows from non-default branches) —
+  its dry-run capability is already covered by the CI live probe above.
 
 ## Contents
 
@@ -164,14 +228,18 @@ against the live store APIs, so the discovery pipeline stays verified.
 | Suite | What it covers |
 | --- | --- |
 | `backend/tests/` (pytest) | Qualification rules, all four source adapters (fixtures), verification verdicts, dedupe/merge, engine pipeline incl. duplicate-notification prevention, Supabase REST layer, FCM dispatch, config redaction, migration sanity |
-| `app/test/` (flutter_test) | Model JSON, formatting, repository merge/cache, dashboard (filters, search, countdowns), details (claim button, unconfirmed dates), notification flow (history, dedupe, deep-link, permissions), golden screenshots |
+| `app/test/` (flutter_test) | Model JSON, formatting, direct store scanning against realistic Epic/Steam/GOG payload fixtures (incl. live-shape regressions), repository merge/cache/partial-failure semantics, dashboard (filters, search, countdowns, refresh, error banners, 4 empty states), details (claim button, unconfirmed dates), notification flow (history, dedupe, deep-link, permissions), golden screenshots, and a gated live-network probe |
 
-Latest CI results (GitHub Actions, run 50194449817 (tests) and 50199416613 (release)):
+Latest CI results (GitHub Actions run 50224807032):
 
 - Backend: **97 tests passed**, 85% line coverage, all modules byte-compiled.
-- App: `flutter analyze` clean; **50 tests passed** (models, formatting,
-  repository, dashboard, details, notifications, 5 golden screenshots);
-  release APK built and verified (manifest + classes.dex + aapt badging).
+- App: `flutter analyze` clean; **70 tests** (69 passed + 1 CI-only live
+  network probe, skipped locally): direct store parsing (11), repository
+  (13), dashboard (12), models (8), formatting (12), details (4),
+  notifications (4), golden screenshots (5).
+- **Live store probe passed**: Epic/Steam/GOG endpoints answered and the
+  production parsers returned 2 qualifying giveaways at scan time (evidence
+  above).
 
 Tests that require live credentials (real Supabase project, real FCM
 project) are not silently skipped — they run against the REST/HTTP
@@ -180,14 +248,15 @@ documented above.
 
 ## Release APK
 
-- **Download:** <https://github.com/prr006/GameDrop/releases/download/v1.0.0/app-release.apk>
-  (all assets: <https://github.com/prr006/GameDrop/releases/tag/v1.0.0>)
+- **Download:** <https://github.com/prr006/GameDrop/releases/download/v1.0.1/app-release.apk>
+  (all assets: <https://github.com/prr006/GameDrop/releases/tag/v1.0.1>)
 - **Package name:** `com.gamedrop.app`
-- **Version:** 1.0.0 (versionCode 1)
-- **Size:** 55,864,543 bytes (53 MiB)
-- **SHA-256:** `7a22e2aa80ea14379119b0b7155214d5986a5a7abbbee9c5bbb4d2995c78365d`
-  (also in [`SHA256SUMS.txt`](https://github.com/prr006/GameDrop/releases/download/v1.0.0/SHA256SUMS.txt)
-  on the release)
+- **Version:** 1.0.1 (versionCode 2)
+- **Size / SHA-256:** see
+  [`SHA256SUMS.txt`](https://github.com/prr006/GameDrop/releases/download/v1.0.1/SHA256SUMS.txt)
+  on the release (also printed by the release workflow's annotations).
+  v1.0.0 (previous): 55,864,543 bytes,
+  `7a22e2aa80ea14379119b0b7155214d5986a5a7abbbee9c5bbb4d2995c78365d`.
 
 The release APK is signed with the debug certificate so it can be
 sideloaded for evaluation. For Play Store distribution, add your own
@@ -198,11 +267,12 @@ keystore (`android/app/build.gradle` has the TODO marker).
 | Part | State |
 | --- | --- |
 | Flutter app (all screens, claim hand-off, history, notification log, per-store prefs) | **Working** — built and tested end-to-end in CI, shipped as the release APK above |
+| **Direct giveaway scanning in the app (Epic/Steam/GOG, no cloud, no login)** | **Working and live-verified** — CI probe run 50224807032 parsed 2 qualifying Epic giveaways from real store responses; Steam/GOG answered and were checked (0 qualifying at that moment); per-store failures surface as labelled errors |
 | Python giveaway engine (Epic/Steam/GOG/GG.deals ingest, qualification, verification, dedupe, CLI) | **Working** — 97 pytest cases green (85% coverage), dry-run CLI verified against the live GitHub runner |
-| Scheduled GitHub Actions (`engine-check.yml` every 6 h) | **Working in dry-run** against the live store APIs; switches to live Supabase/FCM writes once the repo secrets below are set |
-| Supabase PostgreSQL + REST feed | **Not yet provisioned** — migrations and code are ready (see above); needs a real project + secrets |
-| Firebase Cloud Messaging push | **Not yet provisioned** — dispatch code, topic model and in-app subscription are ready; needs a real Firebase project + secrets |
-| Live notifications to a phone | Depends on the two rows above; the in-app notification history/dedupe already works locally with simulated messages |
+| Scheduled GitHub Actions (`engine-check.yml` every 6 h) | **Dormant until merged to `main`** (GitHub ignores schedules on non-default branches); its live-scan capability is proven by the CI live probe, which runs on every push |
+| Supabase PostgreSQL + REST feed | **Optional** — not provisioned; the app is fully useful without it (direct scanning above). Migrations and code are ready (see above) |
+| Firebase Cloud Messaging push | **Optional** — not provisioned; dispatch code, topic model and in-app subscription are ready. Without it the app uses an explicit local "disabled" service and never fakes notifications |
+| Live notifications to a phone | Optional (needs the two rows above); the in-app notification history/dedupe already works locally with simulated messages |
 
 ## Security notes
 
@@ -222,8 +292,8 @@ Rendered by the app's golden tests and published on the release:
 
 | Dashboard | Details | History |
 | --- | --- | --- |
-| ![Dashboard](https://github.com/prr006/GameDrop/releases/download/v1.0.0/dashboard.png) | ![Details](https://github.com/prr006/GameDrop/releases/download/v1.0.0/details.png) | ![History](https://github.com/prr006/GameDrop/releases/download/v1.0.0/history.png) |
+| ![Dashboard](https://github.com/prr006/GameDrop/releases/download/v1.0.1/dashboard.png) | ![Details](https://github.com/prr006/GameDrop/releases/download/v1.0.1/details.png) | ![History](https://github.com/prr006/GameDrop/releases/download/v1.0.1/history.png) |
 
 | Notifications | Settings |
 | --- | --- |
-| ![Notifications](https://github.com/prr006/GameDrop/releases/download/v1.0.0/notifications.png) | ![Settings](https://github.com/prr006/GameDrop/releases/download/v1.0.0/settings.png) |
+| ![Notifications](https://github.com/prr006/GameDrop/releases/download/v1.0.1/notifications.png) | ![Settings](https://github.com/prr006/GameDrop/releases/download/v1.0.1/settings.png) |
