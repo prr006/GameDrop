@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/data/api/supabase_api.dart';
 import 'package:gamedrop/data/local/local_store.dart';
@@ -211,6 +213,8 @@ String _row(GameOffer offer) {
 }
 
 String _val(dynamic value) {
+  if (value is List) return jsonEncode(value);
+  if (value is Map) return jsonEncode(value);
   if (value == null) return 'null';
   if (value is bool) return value.toString();
   if (value is num) return value.toString();
