@@ -52,11 +52,22 @@ class _GameDropAppState extends State<GameDropApp> {
   }
 
   /// gamedrop://offer/<fingerprint> — used by FCM notification taps and
-  /// any external deep link (see AndroidManifest intent-filter).
+  /// any external deep link (see AndroidManifest intent-filter). Fully
+  /// exception-safe: without the platform plugin (tests, unsupported
+  /// platforms) deep links are simply unavailable and notification taps
+  /// still work through the push/local payload paths.
   void _watchDeepLinks() {
-    final appLinks = AppLinks();
-    appLinks.getInitialLink().then(_openFromUri);
-    _linkSub = appLinks.uriLinkStream.listen(_openFromUri);
+    try {
+      final appLinks = AppLinks();
+      appLinks.getInitialLink().then(_openFromUri).catchError((Object _) {});
+      _linkSub = appLinks.uriLinkStream.listen(
+        _openFromUri,
+        onError: (Object _) {},
+        cancelOnError: false,
+      );
+    } catch (_) {
+      // Deep link channel unavailable — nothing to watch.
+    }
   }
 
   Future<void> _openFromUri(Uri? uri) async {
@@ -138,7 +149,11 @@ class _GameDropAppState extends State<GameDropApp> {
 
   @override
   void dispose() {
-    _linkSub?.cancel();
+    try {
+      _linkSub?.cancel().catchError((Object _) {});
+    } catch (_) {
+      // Channel already gone.
+    }
     _openedSub?.cancel();
     _foregroundSub?.cancel();
     super.dispose();

@@ -184,7 +184,7 @@ class GameOffer {
       discoveredAt: _parseDate(json['discovered_at']) ?? DateTime.now().toUtc(),
       sourceUrl: json['source_url'] as String?,
       discoverySources: [
-        ...?((json['discovery_sources'] as List<dynamic>?) ?? const [])
+        ...((json['discovery_sources'] as List<dynamic>?) ?? const [])
             .map((e) => '$e'),
       ],
       lastCheckedAt: _parseDate(json['last_checked_at']),

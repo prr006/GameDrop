@@ -111,13 +111,17 @@ class NotificationEngine {
       final wasMystery = prev?.mystery ?? false;
       final wasStatus = prev?.status;
 
-      // 1. New qualifying giveaway.
+      // 1. New qualifying giveaway: brand-new to us (or previously only
+      // an unverified hint now confirmed by store data). A known active
+      // offer never re-announces itself.
       if (offer.status == OfferStatus.active) {
-        var kind = NotificationCategories.newGiveaways;
-        if (wasStatus == OfferStatus.upcoming) {
-          kind = NotificationCategories.claimableNow;
+        if (prev == null || !prev.isVerified) {
+          _maybeAdd(events, seen, notifiedKeys, prefs,
+              NotificationCategories.newGiveaways, offer);
+        } else if (wasStatus == OfferStatus.upcoming) {
+          _maybeAdd(events, seen, notifiedKeys, prefs,
+              NotificationCategories.claimableNow, offer);
         }
-        _maybeAdd(events, seen, notifiedKeys, prefs, kind, offer);
       }
 
       // 2. Mystery reveal.

@@ -126,7 +126,6 @@ class RssHintApi implements OfferScanner {
 
   GameOffer? _itemToOffer(RssFeedSpec feed, Map<String, String> item) {
     final title = item['title'] ?? '';
-    final description = item['description'] ?? '';
     final link = item['link'] ?? '';
     final blob = '$title ${item['_xml'] ?? ''}';
     if (!_freeHint.hasMatch(blob)) return null;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/data/services/push_service.dart';
+import 'package:gamedrop/features/details/game_details_screen.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
@@ -46,10 +47,12 @@ void main() {
     push.foreground.add(message);
     await tester.pumpAndSettle();
 
-    expect(repo.local.loadNotificationHistory(), hasLength(1));
+    final history = repo.local.loadNotificationHistory();
+    expect(history.where((h) => h.fingerprint == 'steam:777001'), hasLength(1));
   });
 
-  testWidgets('opening a notification launches the official store URL',
+  testWidgets(
+      'opening a notification opens the offer details; claim opens the store',
       (tester) async {
     final repo = await buildRepo(fixtureOffers);
     final push = FakePushService();
@@ -66,9 +69,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(launcher.opened, ['https://www.gog.com/game/echoes_of_the_deep']);
+    // Tap opens the offer *details* in-app (the store page opens only
+    // from the explicit Claim button).
+    expect(find.byType(GameDetailsScreen), findsOneWidget);
+    expect(launcher.opened, isEmpty);
     final history = repo.local.loadNotificationHistory();
-    expect(history, hasLength(1));
+    expect(history.where((h) => h.fingerprint == 'gog:1207658691'),
+        hasLength(1));
+
+    await tester.tap(find.text('Claim on GOG'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, ['https://www.gog.com/game/echoes_of_the_deep']);
   });
 
   testWidgets('permission button reflects grant/denial honestly',

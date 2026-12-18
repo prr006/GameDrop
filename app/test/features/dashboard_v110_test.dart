@@ -1,8 +1,6 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gamedrop/data/api/direct_store_api.dart';
 import 'package:gamedrop/data/local/local_store.dart';
 import 'package:gamedrop/data/models/game_offer.dart';
 import 'package:gamedrop/data/offer_repository.dart';
