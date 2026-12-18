@@ -55,7 +55,7 @@ class _GameDropAppState extends State<GameDropApp> {
     _watchDeepLinks();
   }
 
-  /// gamedrop://offer/<fingerprint> — used by FCM notification taps and
+  /// `gamedrop://offer/<fingerprint>` — used by FCM notification taps and
   /// any external deep link (see AndroidManifest intent-filter). Fully
   /// exception-safe: without the platform plugin (tests, unsupported
   /// platforms) deep links are simply unavailable and notification taps

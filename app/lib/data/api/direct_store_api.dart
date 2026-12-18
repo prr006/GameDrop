@@ -113,6 +113,7 @@ class DirectStoreApi implements OfferScanner {
   /// Fetches live giveaways straight from the stores. Individual source
   /// failures are reported, not swallowed: the other sources still
   /// contribute and the caller can tell exactly what went wrong.
+  @override
   Future<DirectScanResult> fetchOffers() async {
     final offers = <GameOffer>[];
     final reports = <SourceReport>[];
