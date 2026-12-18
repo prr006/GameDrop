@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/app_theme.dart';
 import 'data/models/game_offer.dart';
 import 'data/offer_repository.dart';
+import 'data/services/local_notification_service.dart';
 import 'data/services/push_service.dart';
 import 'data/services/store_link_launcher.dart';
 import 'features/app_scope.dart';
+import 'features/details/game_details_screen.dart';
 import 'features/home_shell.dart';
 
 /// Root application widget: wires services, handles push deep-links and
@@ -18,11 +21,13 @@ class GameDropApp extends StatefulWidget {
     required this.repository,
     required this.push,
     required this.launcher,
+    this.localNotifications,
   });
 
   final OfferRepository repository;
   final PushService push;
   final StoreLinkLauncher launcher;
+  final LocalNotificationService? localNotifications;
 
   @override
   State<GameDropApp> createState() => _GameDropAppState();
@@ -31,23 +36,84 @@ class GameDropApp extends StatefulWidget {
 class _GameDropAppState extends State<GameDropApp> {
   StreamSubscription<PushMessage>? _openedSub;
   StreamSubscription<PushMessage>? _foregroundSub;
+  StreamSubscription<Uri>? _linkSub;
 
   @override
   void initState() {
     super.initState();
-    // Tapping a notification (or resuming from one) opens the official
-    // store page — the only "claim" action GameDrop ever performs.
+    // Tapping a notification opens the offer *details* inside the app;
+    // the details screen's Claim button then opens the official store
+    // page — the only place GameDrop sends users to a store.
     widget.push.getInitialMessage().then(_openFromPush);
     _openedSub = widget.push.onMessageOpened.listen(_openFromPush);
     _foregroundSub = widget.push.onForegroundMessage.listen(_recordLocal);
+    _openLocalLaunchPayload();
+    _watchDeepLinks();
+  }
+
+  /// gamedrop://offer/<fingerprint> — used by FCM notification taps and
+  /// any external deep link (see AndroidManifest intent-filter).
+  void _watchDeepLinks() {
+    final appLinks = AppLinks();
+    appLinks.getInitialLink().then(_openFromUri);
+    _linkSub = appLinks.uriLinkStream.listen(_openFromUri);
+  }
+
+  Future<void> _openFromUri(Uri? uri) async {
+    if (uri == null) return;
+    if (uri.scheme != 'gamedrop' || uri.host != 'offer') return;
+    final fingerprint = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : '';
+    if (fingerprint.isNotEmpty) {
+      await _openOfferDetails(fingerprint);
+    }
+  }
+
+  Future<void> _openLocalLaunchPayload() async {
+    final service = widget.localNotifications;
+    if (service == null) return;
+    final payload = await service.launchedPayload();
+    if (payload != null && payload.isNotEmpty) {
+      await _openOfferDetails(payload);
+    }
   }
 
   Future<void> _openFromPush(PushMessage? message) async {
     if (message == null) return;
     await _recordLocal(message);
-    if (message.claimUrl.isNotEmpty) {
+    if (message.fingerprint.isNotEmpty) {
+      await _openOfferDetails(message.fingerprint);
+    } else if (message.claimUrl.isNotEmpty) {
       await widget.launcher.open(message.claimUrl);
     }
+  }
+
+  Future<void> _openOfferDetails(String fingerprint) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final matches =
+        widget.repository.offers.where((o) => o.fingerprint == fingerprint);
+    if (matches.isNotEmpty) {
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GameDetailsScreen(offer: matches.first),
+        ),
+      );
+      return;
+    }
+    // Offer not in cache (yet) — fall back to the store page recorded
+    // with the notification so the tap is never dead.
+    final url = _claimUrlFor(fingerprint);
+    if (url.isNotEmpty) {
+      await widget.launcher.open(url);
+    }
+  }
+
+  /// Claim URL recorded with a notification payload fingerprint, if any.
+  String _claimUrlFor(String fingerprint) {
+    for (final entry in widget.repository.local.loadNotificationHistory()) {
+      if (entry.fingerprint.endsWith(fingerprint)) return entry.claimUrl;
+    }
+    return '';
   }
 
   Future<void> _recordLocal(PushMessage message) async {
@@ -72,6 +138,7 @@ class _GameDropAppState extends State<GameDropApp> {
 
   @override
   void dispose() {
+    _linkSub?.cancel();
     _openedSub?.cancel();
     _foregroundSub?.cancel();
     super.dispose();

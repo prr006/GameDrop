@@ -6,6 +6,13 @@ import 'package:http/http.dart' as http;
 
 import '../models/game_offer.dart';
 
+/// A source the repository can scan for offers (direct store API,
+/// aggregator API, RSS hints, …). Implementations report per-source
+/// failures instead of silently returning empty lists.
+abstract class OfferScanner {
+  Future<DirectScanResult> fetchOffers();
+}
+
 /// Carries an already-classified failure message up to the report.
 class _SourceException implements Exception {
   _SourceException(this.detail);
@@ -63,7 +70,7 @@ class DirectScanResult {
 /// GG.deals is deliberately not queried: it offers no public API and its
 /// terms restrict automated access, so it is only used by the optional
 /// Python backend (default off) where the operator opts in.
-class DirectStoreApi {
+class DirectStoreApi implements OfferScanner {
   DirectStoreApi({http.Client? client, DateTime Function()? clock})
       : _client = client ?? http.Client(),
         _clock = clock;
@@ -136,6 +143,9 @@ class DirectStoreApi {
       return SourceReport(name, state: SourceState.failed, detail: _describe(e));
     }
   }
+
+  /// Human-readable failure category for any source. Never leaks stack traces.
+  static String describeSourceError(Object error) => _describe(error);
 
   /// Human-readable failure category. Never leaks stack traces.
   static String _describe(Object error) {

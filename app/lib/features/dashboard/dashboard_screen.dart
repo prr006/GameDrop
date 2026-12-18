@@ -22,6 +22,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _search = TextEditingController();
   GameStore? _storeFilter;
+  String? _sourceFilter; // null = all sources
   Timer? _ticker;
   DateTime _now = AppClock.now();
   bool _refreshing = false;
@@ -69,11 +70,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final query = _search.text.trim().toLowerCase();
     return repo.offers.where((offer) {
       if (_storeFilter != null && offer.store != _storeFilter) return false;
+      if (_sourceFilter != null && !_matchesSource(offer, _sourceFilter!)) {
+        return false;
+      }
       if (query.isNotEmpty && !offer.title.toLowerCase().contains(query)) {
         return false;
       }
       return true;
     }).toList();
+  }
+
+  static bool _matchesSource(GameOffer offer, String source) {
+    if (source == 'direct') {
+      return const ['epic', 'steam', 'gog'].contains(offer.source.id) ||
+          offer.discoverySources.any(const ['epic', 'steam', 'gog'].contains);
+    }
+    return offer.source.id == source ||
+        offer.discoverySources.contains(source);
   }
 
   void _openDetails(GameOffer offer) {
@@ -98,6 +111,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final recent = List<GameOffer>.from(offers)
       ..sort((a, b) => b.discoveredAt.compareTo(a.discoveredAt));
     final recentNew = recent.take(6).toList();
+    final recentlyExpired = offers
+        .where((o) =>
+            o.status == OfferStatus.expired &&
+            o.endsAt != null &&
+            o.endsAt!.isAfter(_now.subtract(const Duration(days: 7))))
+        .toList()
+      ..sort((a, b) => (b.endsAt ?? _now).compareTo(a.endsAt ?? _now));
 
     return Scaffold(
       body: SafeArea(
@@ -126,12 +146,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onSelected: (store) =>
                     setState(() => _storeFilter = store),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
+              _SourceFilterBar(
+                selected: _sourceFilter,
+                onSelected: (source) =>
+                    setState(() => _sourceFilter = source),
+              ),
+              const SizedBox(height: 10),
               if (offers.isEmpty)
                 _EmptyState(
                   refreshing: _refreshing,
                   errors: repo.lastErrors,
-                  filtered: _search.text.trim().isNotEmpty || _storeFilter != null,
+                  filtered: _search.text.trim().isNotEmpty ||
+                      _storeFilter != null ||
+                      _sourceFilter != null,
                   onRetry: _refresh,
                 )
               else ...[
@@ -161,8 +189,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
                 if (recentNew.isNotEmpty) ...[
                   const _SectionHeader(
-                    title: 'Newly discovered',
-                    subtitle: 'Freshly found giveaways and announcements',
+                    title: 'New giveaways',
+                    subtitle: 'Freshly discovered giveaways and announcements',
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -226,6 +254,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       now: _now,
                       onTap: () => _openDetails(offer),
                     ),
+                  const SizedBox(height: 24),
+                ],
+                if (recentlyExpired.isNotEmpty) ...[
+                  _SectionHeader(
+                    title: 'Recently expired',
+                    subtitle: 'Offers that just left the store',
+                  ),
+                  const SizedBox(height: 12),
+                  for (final offer in recentlyExpired.take(6))
+                    OfferTile(
+                      offer: offer,
+                      now: _now,
+                      onTap: () => _openDetails(offer),
+                    ),
                 ],
               ],
             ],
@@ -280,6 +322,15 @@ class _Header extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 '${repo.sourceLabel} · ${repo.lastRefresh == null ? 'not yet refreshed' : 'updated ${Format.relative(repo.lastRefresh, now: now)}'}',
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 11.5,
+                ),
+              ),
+              Text(
+                repo.lastSuccessfulScan == null
+                    ? 'No successful scan yet'
+                    : 'Last successful scan: ${Format.relative(repo.lastSuccessfulScan, now: now)}',
                 style: const TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 11.5,
@@ -412,6 +463,62 @@ class _StoreFilterBar extends StatelessWidget {
           const SizedBox(width: 8),
           for (final store in GameStore.values) ...[
             _chip(store.label, selected == store, () => onSelected(store)),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool isSelected, VoidCallback onTap) {
+    return FilterChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          color: isSelected ? AppTheme.accent : AppTheme.textSecondary,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      selected: isSelected,
+      onSelected: (_) => onTap(),
+      selectedColor: AppTheme.accentDim,
+      backgroundColor: AppTheme.card,
+      side: BorderSide(
+        color: isSelected ? AppTheme.accent : AppTheme.outline,
+      ),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+class _SourceFilterBar extends StatelessWidget {
+  const _SourceFilterBar({required this.selected, required this.onSelected});
+
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+
+  static const _sources = <(String, String)>[
+    ('All sources', ''),
+    ('Direct stores', 'direct'),
+    ('IsThereAnyDeal', 'isthereanydeal'),
+    ('Store news', 'store-news-rss'),
+    ('Cloud', 'cloud'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final (label, id) in _sources) ...[
+            _chip(
+              label,
+              selected == (id.isEmpty ? null : id),
+              () => onSelected(id.isEmpty ? null : id),
+            ),
             const SizedBox(width: 8),
           ],
         ],

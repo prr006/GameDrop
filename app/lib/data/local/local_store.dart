@@ -16,6 +16,10 @@ class LocalStore {
   static const String _kHistory = 'gamedrop.notification_history.v1';
   static const String _kSeen = 'gamedrop.seen_notifications.v1';
   static const String _kPrefs = 'gamedrop.store_prefs.v1';
+  static const String _kEvents = 'gamedrop.notif_events.v1';
+  static const String _kCategories = 'gamedrop.notif_categories.v1';
+  static const String _kLastScan = 'gamedrop.last_scan.v1';
+  static const String _kItadKey = 'gamedrop.itad_key.v1';
 
   static Future<LocalStore> load() async {
     return LocalStore(await SharedPreferences.getInstance());
@@ -126,5 +130,52 @@ class LocalStore {
     }
     map[store.id] = enabled;
     await _prefs.setString(_kPrefs, jsonEncode(map));
+  }
+
+  // ---- notification events (per kind+offer de-duplication) ----------
+
+  Set<String> loadNotifiedEvents() {
+    final raw = _prefs.getStringList(_kEvents) ?? const [];
+    return raw.toSet();
+  }
+
+  Future<void> markEventNotified(String eventKey) async {
+    final all = loadNotifiedEvents()..add(eventKey);
+    await _prefs.setStringList(_kEvents, all.toList());
+  }
+
+  // ---- notification category switches ------------------------------
+
+  bool isCategoryEnabled(String category) {
+    final map = _prefs.getStringList(_kCategories);
+    if (map == null) return true; // default on
+    return !map.contains('off:$category');
+  }
+
+  Future<void> setCategoryEnabled(String category, bool enabled) async {
+    final off = (_prefs.getStringList(_kCategories) ?? const [])
+        .where((e) => e != 'off:$category')
+        .toList();
+    if (!enabled) off.add('off:$category');
+    await _prefs.setStringList(_kCategories, off);
+  }
+
+  // ---- scan bookkeeping ---------------------------------------------
+
+  DateTime? get lastSuccessfulScan {
+    final raw = _prefs.getString(_kLastScan);
+    return raw == null ? null : DateTime.tryParse(raw)?.toUtc();
+  }
+
+  Future<void> markScanSucceeded(DateTime when) async {
+    await _prefs.setString(_kLastScan, when.toUtc().toIso8601String());
+  }
+
+  // ---- optional IsThereAnyDeal API key ------------------------------
+
+  String get itadApiKey => _prefs.getString(_kItadKey) ?? '';
+
+  Future<void> setItadApiKey(String key) async {
+    await _prefs.setString(_kItadKey, key.trim());
   }
 }

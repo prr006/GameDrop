@@ -104,6 +104,25 @@ class GameDetailsScreen extends StatelessWidget {
                     ? AppTheme.info
                     : (offer.isExpiredAt(now) ? AppTheme.danger : AppTheme.accent),
               ),
+              const Divider(height: 20),
+              _InfoRow(
+                icon: Icons.travel_explore_outlined,
+                label: 'Discovered through',
+                value: offer.discoverySources.isEmpty
+                    ? Format.sourceName(offer.source.id)
+                    : [
+                        for (final source in offer.discoverySources)
+                          Format.sourceName(source),
+                      ].join(', '),
+              ),
+              if (offer.sourceUrl != null && offer.sourceUrl!.isNotEmpty) ...[
+                const Divider(height: 20),
+                _InfoRow(
+                  icon: Icons.link_outlined,
+                  label: 'Source',
+                  value: offer.sourceUrl!,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

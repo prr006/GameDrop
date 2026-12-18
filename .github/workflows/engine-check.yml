@@ -30,15 +30,33 @@ jobs:
       - name: Backend tests
         run: python -m pytest backend/tests -q
 
+      - name: Restore notification state
+        uses: actions/cache/restore@v4
+        with:
+          path: backend/state
+          key: gamedrop-notif-state-${{ github.run_id }}
+          restore-keys: |
+            gamedrop-notif-state-
+
       - name: Live discovery smoke test (dry run)
         # Fetches real store data without touching any database. This is
         # the always-safe verification of the discovery pipeline.
         id: dryrun
         continue-on-error: true
         working-directory: backend
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
         run: |
-          python -m gamedrop_engine run --dry-run --json-report run_report.json
+          mkdir -p state
+          python -m gamedrop_engine run --dry-run --json-report run_report.json --state-path state/notification_state.json
           echo "report available as artifact" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open('run_report.json'))
+          print(f"**status:** {r['status']} · **offers:** {r['offer_count']} · **events:** {len(r.get('events') or [])}")
+          for s in r.get('sources') or []:
+              print(f"- {s.get('name')}: fetched={s.get('fetched')} qualified={s.get('qualified')} verified={s.get('verified')} errors={s.get('errors')}")
+          EOF
 
       - name: Live ingest + notify (requires secrets)
         # Only runs when Supabase (and optionally FCM) credentials are
@@ -52,9 +70,11 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
           GAMEDROP_ENABLE_NOTIFY: '1'
         run: |
-          python -m gamedrop_engine run --json-report run_report_live.json
+          mkdir -p state
+          python -m gamedrop_engine run --json-report run_report_live.json --state-path state/notification_state.json
           echo "## Live engine run" >> "$GITHUB_STEP_SUMMARY"
           python -c "import json;d=json.load(open('run_report_live.json'));print('status:',d['status'],'offers:',d['offer_count'])" >> "$GITHUB_STEP_SUMMARY"
 
@@ -67,3 +87,10 @@ jobs:
             backend/run_report.json
             backend/run_report_live.json
           if-no-files-found: ignore
+
+      - name: Save notification state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: backend/state
+          key: gamedrop-notif-state-${{ github.run_id }}

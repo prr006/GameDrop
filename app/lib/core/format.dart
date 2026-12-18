@@ -70,8 +70,36 @@ class Format {
         return 'Steam';
       case 'gog':
         return 'GOG';
+      case 'humble':
+        return 'Humble Bundle';
+      case 'fanatical':
+        return 'Fanatical';
+      case 'itch':
+        return 'itch.io';
+      case 'indiegala':
+        return 'IndieGala';
+      case 'ubisoft':
+        return 'Ubisoft Connect';
+      case 'ea':
+        return 'EA app';
       default:
         return store;
+    }
+  }
+
+  /// Human label for a discovery source id.
+  static String sourceName(String source) {
+    switch (source) {
+      case 'isthereanydeal':
+        return 'IsThereAnyDeal';
+      case 'store-news-rss':
+        return 'Store news';
+      case 'ggdeals':
+        return 'GG.deals';
+      case 'cloud':
+        return 'Cloud feed';
+      default:
+        return storeName(source);
     }
   }
 }

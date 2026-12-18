@@ -15,6 +15,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/data/api/direct_store_api.dart';
+import 'package:gamedrop/data/api/isthereanydeal_api.dart';
+import 'package:gamedrop/data/api/store_news_rss_api.dart';
 import 'package:http/http.dart' as http;
 
 void main() {
@@ -193,5 +195,59 @@ void main() {
 
     expect(result.anySourceOk, isTrue,
         reason: 'every store failed: ${result.reports.join(' | ')}');
+  }, skip: live ? false : 'set LIVE_PROBE=1 to run the network probe');
+
+  test('live discovery probe: IsThereAnyDeal + official news RSS', () async {
+    final out = <String>[];
+    void note(String message) {
+      final line = message.replaceAll('\n', ' | ');
+      out.add(line);
+      // ignore: avoid_print
+      print(line);
+    }
+
+    // Without a key the source must report its real state — never a fake
+    // empty scan.
+    final noKey = ItadApi(apiKey: '');
+    final noKeyResult = await noKey.fetchOffers();
+    note('ITAD no-key: ${noKeyResult.reports.single.state.name} '
+        '— ${noKeyResult.reports.single.detail}');
+
+    final key = Platform.environment['ITAD_API_KEY'] ?? '';
+    if (key.isEmpty) {
+      note('ITAD live probe: ITAD_API_KEY not set in CI — aggregator '
+          'discovery NOT live-verified (documented, not claimed)');
+    } else {
+      final itad = ItadApi(apiKey: key, client: http.Client());
+      final result = await itad.fetchOffers();
+      final report = result.reports.single;
+      note('ITAD live: ${report.state.name} — ${report.detail}');
+      for (final offer in result.offers.take(6)) {
+        note('ITAD OFFER ${offer.store.id}: "${offer.displayTitle}" '
+            '-> ${offer.claimUrl} (src ${offer.sourceUrl ?? 'none'}, '
+            'mystery=${offer.mystery})');
+      }
+      expect(report.state, SourceState.ok,
+          reason: 'ITAD API key configured but the live probe failed: '
+              '${report.detail}');
+    }
+
+    final rss = RssHintApi(client: http.Client());
+    final rssResult = await rss.fetchOffers();
+    for (final report in rssResult.reports) {
+      final ok = report.state == SourceState.ok;
+      note('RSS ${report.name}: ${ok ? 'OK' : 'FAILED'}'
+          '${ok ? ' (${report.offerCount} hint(s))' : ' — ${report.detail}'}');
+    }
+    for (final offer in rssResult.offers) {
+      note('RSS HINT ${offer.store.id}: "${offer.title}" -> ${offer.claimUrl} '
+          '(post ${offer.sourceUrl ?? 'none'})');
+    }
+    expect(rssResult.anySourceOk, isTrue,
+        reason: 'both official news feeds failed: '
+            '${rssResult.reports.join(' | ')}');
+
+    File('live_probe_results.txt')
+        .writeAsStringSync(out.join('\n'), mode: FileMode.append);
   }, skip: live ? false : 'set LIVE_PROBE=1 to run the network probe');
 }

@@ -8,7 +8,13 @@ import '../../core/format.dart';
 enum GameStore {
   epic('epic'),
   steam('steam'),
-  gog('gog');
+  gog('gog'),
+  humble('humble'),
+  fanatical('fanatical'),
+  itch('itch'),
+  indiegala('indiegala'),
+  ubisoft('ubisoft'),
+  ea('ea');
 
   const GameStore(this.id);
   final String id;
@@ -27,13 +33,14 @@ enum OfferStatus { active, upcoming, expired }
 
 enum VerificationStatus { verified, unverified, failed }
 
-/// Where an offer record came from: an official store API or the
-/// GG.deals discovery feed (later verified against official data).
+/// Where an offer record was discovered (never where it is claimed).
 enum OfferOrigin {
   epic('epic'),
   steam('steam'),
   gog('gog'),
   ggdeals('ggdeals'),
+  itad('isthereanydeal'),
+  rss('store-news-rss'),
   cloud('cloud');
 
   const OfferOrigin(this.id);
@@ -67,6 +74,10 @@ class GameOffer {
     this.verificationSource = 'none',
     this.verificationDetail = '',
     this.qualificationSummary = '',
+    this.sourceUrl,
+    this.discoverySources = const [],
+    this.lastCheckedAt,
+    this.mystery = false,
   });
 
   final String fingerprint;
@@ -85,6 +96,23 @@ class GameOffer {
   final String verificationDetail;
   final String qualificationSummary;
   final DateTime discoveredAt;
+
+  /// Original discovery-source page (attribution), e.g. the IsThereAnyDeal
+  /// giveaway page. Never used as the claim target.
+  final String? sourceUrl;
+
+  /// Every discovery source that reported this offer (dedupe merges lists).
+  final List<String> discoverySources;
+
+  /// Last time a live source confirmed the record.
+  final DateTime? lastCheckedAt;
+
+  /// True while the official store hides the real title (mystery games).
+  final bool mystery;
+
+  /// User-facing title. Mystery games stay undisclosed until revealed.
+  String get displayTitle =>
+      mystery ? 'Undisclosed — Mystery Giveaway' : title;
 
   bool get isVerified => verification == VerificationStatus.verified;
 
@@ -107,11 +135,15 @@ class GameOffer {
     VerificationStatus? verification,
     String? verificationSource,
     String? verificationDetail,
+    String? title,
+    bool? mystery,
+    List<String>? discoverySources,
+    DateTime? lastCheckedAt,
   }) {
     return GameOffer(
       fingerprint: fingerprint,
       store: store,
-      title: title,
+      title: title ?? this.title,
       claimUrl: claimUrl,
       source: source,
       discoveredAt: discoveredAt,
@@ -125,6 +157,10 @@ class GameOffer {
       verificationSource: verificationSource ?? this.verificationSource,
       verificationDetail: verificationDetail ?? this.verificationDetail,
       qualificationSummary: qualificationSummary,
+      sourceUrl: sourceUrl,
+      discoverySources: discoverySources ?? this.discoverySources,
+      lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
+      mystery: mystery ?? this.mystery,
     );
   }
 
@@ -146,6 +182,13 @@ class GameOffer {
       verificationDetail: json['verification_detail'] as String? ?? '',
       qualificationSummary: json['qualification_summary'] as String? ?? '',
       discoveredAt: _parseDate(json['discovered_at']) ?? DateTime.now().toUtc(),
+      sourceUrl: json['source_url'] as String?,
+      discoverySources: [
+        ...?((json['discovery_sources'] as List<dynamic>?) ?? const [])
+            .map((e) => '$e'),
+      ],
+      lastCheckedAt: _parseDate(json['last_checked_at']),
+      mystery: json['mystery'] as bool? ?? false,
     );
   }
 
@@ -166,6 +209,10 @@ class GameOffer {
         'verification_detail': verificationDetail,
         'qualification_summary': qualificationSummary,
         'discovered_at': discoveredAt.toIso8601String(),
+        'source_url': sourceUrl,
+        'discovery_sources': discoverySources,
+        'last_checked_at': lastCheckedAt?.toIso8601String(),
+        'mystery': mystery,
       };
 
   static DateTime? _parseDate(dynamic value) {

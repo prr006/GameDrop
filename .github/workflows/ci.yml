@@ -30,6 +30,35 @@ jobs:
       - name: Byte-compile all sources
         run: python -m compileall gamedrop_engine -q
 
+      - name: Live discovery probe (real network)
+        # Real traffic through the production engine: each source answers
+        # or is reported as a labelled failure — never a silent empty list.
+        continue-on-error: true
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: |
+          mkdir -p state
+          python -m gamedrop_engine run --dry-run --json-report run_probe.json --state-path state/notification_state.json || true
+          python3 - <<'EOF'
+          import json, os
+          try:
+              r = json.load(open('run_probe.json'))
+          except Exception as exc:
+              print(f'::notice::LIVE PROBE (backend): no report produced — {exc}')
+              raise SystemExit(0)
+          print(f"::notice::LIVE PROBE (backend): status={r['status']} offers={r['offer_count']} events={len(r.get('events') or [])}")
+          for s in r.get('sources') or []:
+              errs = s.get('errors') or []
+              base = f"LIVE PROBE source {s.get('name')}: fetched={s.get('fetched')} qualified={s.get('qualified')} verified={s.get('verified')}"
+              if errs:
+                  for e in errs:
+                      print(f"::notice::{base} error={e}")
+              else:
+                  print(f"::notice::{base}")
+          if not os.environ.get('ITAD_API_KEY'):
+              print("::notice::ITAD_API_KEY not set — IsThereAnyDeal reported 'api key not configured' (not live-verified, not claimed)")
+          EOF
+
   app:
     name: Flutter analyze, test & build
     runs-on: ubuntu-latest
@@ -98,6 +127,8 @@ jobs:
 
       - name: Live store probe (production parsers, real network)
         working-directory: app
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
         run: |
           set +e
           LIVE_PROBE=1 flutter test test/live_probe_test.dart > live_probe.txt 2>&1
