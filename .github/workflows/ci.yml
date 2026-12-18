@@ -147,6 +147,9 @@ jobs:
           "$BT/aapt" dump badging "$APK" | head -5 | tee apk-badging.txt
           sha256sum "$APK" | tee SHA256SUMS.txt
           ls -la "$APK"
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(cut -d' ' -f1 SHA256SUMS.txt)
+          echo "::notice::APK size: $SIZE bytes ($((SIZE/1024/1024)) MiB), SHA-256: $SHA"
 
       - name: Upload APK + screenshots
         uses: actions/upload-artifact@v4

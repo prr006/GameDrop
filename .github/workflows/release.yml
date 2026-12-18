@@ -104,6 +104,9 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
           "$BT/aapt" dump badging "$APK" | head -5 > release-assets/apk-badging.txt
           cat SHA256SUMS.txt
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(cut -d' ' -f1 SHA256SUMS.txt)
+          echo "::notice::APK size: $SIZE bytes ($((SIZE/1024/1024)) MiB), SHA-256: $SHA"
 
       - name: Create GitHub Release
         env:
@@ -126,4 +129,5 @@ jobs:
           else
             gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt release-assets/apk-badging.txt release-assets/screenshots/*.png --clobber
           fi
+          echo "::notice::release URL: $(gh release view "$TAG" --json url --jq .url)"
           gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
