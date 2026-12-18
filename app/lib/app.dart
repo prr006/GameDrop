@@ -35,6 +35,9 @@ class GameDropApp extends StatefulWidget {
 }
 
 class _GameDropAppState extends State<GameDropApp> {
+  /// App-level navigator: deep links and notification taps originate from
+  /// this state (above MaterialApp), so navigation must go through a key.
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   StreamSubscription<PushMessage>? _openedSub;
   StreamSubscription<PushMessage>? _foregroundSub;
   StreamSubscription<Uri>? _linkSub;
@@ -109,7 +112,7 @@ class _GameDropAppState extends State<GameDropApp> {
     final matches =
         widget.repository.offers.where((o) => o.fingerprint == fingerprint);
     if (matches.isNotEmpty) {
-      await Navigator.of(context, rootNavigator: true).push(
+      await _navKey.currentState?.push(
         MaterialPageRoute<void>(
           builder: (_) => GameDetailsScreen(offer: matches.first),
         ),
@@ -174,6 +177,7 @@ class _GameDropAppState extends State<GameDropApp> {
         title: 'GameDrop',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.dark(),
+        navigatorKey: _navKey,
         home: const HomeShell(),
       ),
     );
