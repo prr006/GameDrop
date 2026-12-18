@@ -145,9 +145,38 @@ class ItadApi implements OfferScanner {
     ]);
   }
 
+  /// ITAD reports shop *display names* ("Epic Games Store", "GOG.com",
+  /// "Humble Bundle", …) — normalise them to our store ids.
+  static GameStore? storeForShop(String name) {
+    final key = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (key.isEmpty) return null;
+    const aliases = {
+      'epic': GameStore.epic,
+      'epicgames': GameStore.epic,
+      'epicgamesstore': GameStore.epic,
+      'steam': GameStore.steam,
+      'steampowered': GameStore.steam,
+      'gog': GameStore.gog,
+      'gogcom': GameStore.gog,
+      'humble': GameStore.humble,
+      'humblebundle': GameStore.humble,
+      'fanatical': GameStore.fanatical,
+      'itch': GameStore.itch,
+      'itchio': GameStore.itch,
+      'indiegala': GameStore.indiegala,
+      'ubisoft': GameStore.ubisoft,
+      'ubisoftconnect': GameStore.ubisoft,
+      'uplay': GameStore.ubisoft,
+      'ea': GameStore.ea,
+      'eaapp': GameStore.ea,
+      'origin': GameStore.ea,
+    };
+    return aliases[key] ?? GameStore.parse(key);
+  }
+
   List<GameOffer> _entryToOffers(Map<String, dynamic> entry) {
     final shop = (entry['shop'] as Map<String, dynamic>?) ?? const {};
-    final store = GameStore.parse('${shop['name'] ?? ''}'.toLowerCase().trim());
+    final store = storeForShop('${shop['name'] ?? ''}');
     final details = '${entry['details'] ?? ''}';
     final target = officialTarget('${entry['url'] ?? ''}');
     final publish = _parseDate(entry['publish']);

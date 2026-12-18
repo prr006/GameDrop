@@ -159,8 +159,9 @@ jobs:
           tail -40 test_expanded.txt
 
           tail -130 test_expanded.txt > test_window.txt
+          { echo "--- failing tests (all) ---"; grep -B2 -A12 '\[E\]' test_expanded.txt || echo "(none)"; } > failures_window.txt
           python3 ../tool/ci_report.py --analyze analyze.txt \
-            --stderr-tail test_window.txt --stderr-tail goldens_gen.txt
+            --stderr-tail failures_window.txt --stderr-tail test_window.txt --stderr-tail goldens_gen.txt
           REPORT_STATUS=$?
 
           if [ "$ANALYZE_STATUS" != "0" ] || [ "$TEST_STATUS" != "0" ] || [ "$GOLDEN_STATUS" != "0" ] || [ "$REPORT_STATUS" != "0" ]; then
@@ -175,6 +176,7 @@ jobs:
           name: flutter-test-logs
           path: |
             app/test_expanded.txt
+            app/failures_window.txt
             app/analyze.txt
             app/goldens_gen.txt
             app/live_probe.txt

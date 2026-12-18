@@ -74,17 +74,19 @@ void main() {
   });
 
   test('expiring only fires with a confirmed end date inside 24h', () {
-    List<AppNotificationEvent> eventsFor(DateTime? endsAt) => engine.compute(
+    List<String> eventsFor(DateTime? endsAt) => engine
+        .compute(
           previous: const [],
           offers: [offer(endsAt: endsAt)],
           notifiedKeys: const {},
           prefs: prefs,
           now: DateTime.utc(2026, 12, 17, 18),
-        );
-    expect(eventsFor(DateTime.utc(2026, 12, 18, 6)).map((e) => e.kind),
-        ['new', 'expiring']);
-    expect(eventsFor(DateTime.utc(2026, 12, 25)), isEmpty);
-    expect(eventsFor(null), isEmpty);
+        )
+        .map((e) => e.kind)
+        .toList();
+    expect(eventsFor(DateTime.utc(2026, 12, 18, 6)), ['new', 'expiring']);
+    expect(eventsFor(DateTime.utc(2026, 12, 25)), ['new']);
+    expect(eventsFor(null), ['new']);
   });
 
   test('the same offer never notifies twice for the same category', () {

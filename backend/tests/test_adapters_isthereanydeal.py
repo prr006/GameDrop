@@ -12,6 +12,7 @@ import respx
 
 from gamedrop_engine.adapters import isthereanydeal as itad_mod
 from gamedrop_engine.adapters.isthereanydeal import (
+    _store_for_shop,
     API_URL,
     IsThereAnyDealAdapter,
     host_matches,

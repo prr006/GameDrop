@@ -21,6 +21,7 @@ giveaway is claimed on the Epic Games Store and credited to IsThereAnyDeal.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -47,6 +48,38 @@ STORE_HOSTS: dict[Store, tuple[str, ...]] = {
 }
 
 MYSTERY_HINTS = ("mystery", "undisclosed", "unknown game", "hidden game")
+
+
+# ITAD reports shop *display names* ("Epic Games Store", "GOG.com",
+# "Humble Bundle", ...) — normalise them to our store ids.
+_SHOP_ALIASES = {
+    "epic": Store.EPIC,
+    "epicgames": Store.EPIC,
+    "epicgamesstore": Store.EPIC,
+    "steam": Store.STEAM,
+    "steampowered": Store.STEAM,
+    "gog": Store.GOG,
+    "gogcom": Store.GOG,
+    "humble": Store.HUMBLE,
+    "humblebundle": Store.HUMBLE,
+    "fanatical": Store.FANATICAL,
+    "itch": Store.ITCH,
+    "itchio": Store.ITCH,
+    "indiegala": Store.INDIEGALA,
+    "ubisoft": Store.UBISOFT,
+    "ubisoftconnect": Store.UBISOFT,
+    "uplay": Store.UBISOFT,
+    "ea": Store.EA,
+    "eaapp": Store.EA,
+    "origin": Store.EA,
+}
+
+
+def _store_for_shop(name: str) -> Store | None:
+    key = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    if not key:
+        return None
+    return _SHOP_ALIASES.get(key) or Store.parse(key)
 
 
 def official_target(url: str | None) -> str | None:
@@ -155,7 +188,7 @@ class IsThereAnyDealAdapter(StoreAdapter):
         self, entry: dict[str, Any], result: FetchResult
     ) -> list[RawOffer]:
         shop = entry.get("shop") or {}
-        store = Store.parse(str(shop.get("name") or ""))
+        store = _store_for_shop(str(shop.get("name") or ""))
         details = entry.get("details") or None
         target = official_target(entry.get("url"))
         publish = entry.get("publish")
