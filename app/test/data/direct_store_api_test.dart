@@ -110,7 +110,8 @@ void main() {
       expect(gog.length, 1);
       final offer = gog.single;
       expect(offer.title, 'Neon Drift City');
-      expect(offer.claimUrl, 'https://www.gog.com/game/neon-drift-city');
+      // GOG's own `url` field is authoritative (underscores, not dashes).
+      expect(offer.claimUrl, 'https://www.gog.com/game/neon_drift_city');
       expect(offer.coverUrl, startsWith('https://'));
       // GOG exposes no promotion end date — it must stay unknown.
       expect(offer.endsAt, isNull);
