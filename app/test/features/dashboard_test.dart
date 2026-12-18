@@ -160,6 +160,12 @@ void main() {
     expect(find.byType(GameDetailsScreen), findsOneWidget,
         reason: 'the details route should open after tapping the card');
 
+    await tester.dragUntilVisible(
+      find.text('Claim on Epic Games Store'),
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Claim on Epic Games Store'), findsOneWidget);
     expect(find.text('Verification'), findsOneWidget);
 
