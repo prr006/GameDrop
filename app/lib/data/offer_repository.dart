@@ -16,6 +16,7 @@ class RefreshResult {
     this.cloudAvailable = false,
     this.errors = const [],
     this.fromCache = false,
+    this.anySourceOk = false,
   });
 
   final List<GameOffer> offers;
@@ -23,6 +24,10 @@ class RefreshResult {
   final bool cloudAvailable;
   final List<String> errors;
   final bool fromCache;
+
+  /// True when at least one live source answered — i.e. the stores were
+  /// actually checked, as opposed to every request failing.
+  final bool anySourceOk;
 }
 
 /// Merges the GameDrop cloud feed with direct public store scans and
@@ -59,8 +64,14 @@ class OfferRepository extends ChangeNotifier {
   }
 
   /// Refreshes from every configured live source, de-duplicates and caches.
+  ///
+  /// Cached offers are merged in first so that a failing source never
+  /// empties the feed: partial outages keep the last known data on screen.
   Future<RefreshResult> refresh() async {
     final merged = <String, GameOffer>{};
+    for (final offer in _offers) {
+      _mergeInto(merged, offer);
+    }
     final errors = <String>[];
     var cloudAvailable = false;
     var directOk = false;
@@ -74,15 +85,20 @@ class OfferRepository extends ChangeNotifier {
           _mergeInto(merged, offer);
         }
       } catch (e) {
-        errors.add('cloud feed: $e');
+        errors.add('GameDrop cloud feed: $e');
       }
     }
 
     try {
-      final directOffers = await _directApi.fetchOffers();
-      directOk = true;
-      for (final offer in directOffers) {
+      final direct = await _directApi.fetchOffers();
+      directOk = direct.anySourceOk;
+      for (final offer in direct.offers) {
         _mergeInto(merged, offer);
+      }
+      for (final report in direct.reports) {
+        if (report.state == SourceState.failed) {
+          errors.add('${report.name}: ${report.detail}');
+        }
       }
     } catch (e) {
       errors.add('direct store scan: $e');
@@ -119,6 +135,7 @@ class OfferRepository extends ChangeNotifier {
       sourceLabel: _sourceLabel,
       cloudAvailable: cloudAvailable,
       errors: errors,
+      anySourceOk: cloudAvailable || directOk,
     );
   }
 

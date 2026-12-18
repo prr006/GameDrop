@@ -64,19 +64,47 @@ class FakeStoreLinkLauncher implements StoreLinkLauncher {
 }
 
 /// Deterministic direct store source for widget tests.
+///
+/// [failures] simulates individual stores being down while the others
+/// still answer — exactly what the real scanner reports.
 class FakeDirectStoreApi extends DirectStoreApi {
-  FakeDirectStoreApi(this.offers);
+  FakeDirectStoreApi(this.offers, {this.failures = const {}});
   final List<GameOffer> offers;
 
+  /// source name -> failure detail, surfaced through [DirectScanResult].
+  final Map<String, String> failures;
+  int calls = 0;
+
   @override
-  Future<List<GameOffer>> fetchOffers() async => offers;
+  Future<DirectScanResult> fetchOffers() async {
+    calls++;
+    final reports = <SourceReport>[
+      SourceReport('Test store',
+          state: SourceState.ok, offerCount: offers.length),
+      for (final entry in failures.entries)
+        SourceReport(entry.key,
+            state: SourceState.failed, detail: entry.value),
+    ];
+    return DirectScanResult(offers: offers, reports: reports);
+  }
 }
 
-/// A direct source that fails (offline simulation).
+/// A direct source where every store fails (offline simulation).
 class FailingDirectStoreApi extends DirectStoreApi {
+  int calls = 0;
+
   @override
-  Future<List<GameOffer>> fetchOffers() async =>
-      throw Exception('network unreachable');
+  Future<DirectScanResult> fetchOffers() async {
+    calls++;
+    return const DirectScanResult(offers: [], reports: [
+      SourceReport('Epic Games Store',
+          state: SourceState.failed, detail: 'network unreachable'),
+      SourceReport('Steam',
+          state: SourceState.failed, detail: 'network unreachable'),
+      SourceReport('GOG',
+          state: SourceState.failed, detail: 'network unreachable'),
+    ]);
+  }
 }
 
 /// Bytes used by the fake image HTTP layer in screenshot tests.

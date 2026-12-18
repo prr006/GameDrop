@@ -52,11 +52,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (result.offers.isEmpty && result.errors.isNotEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'No data source reachable — pull to retry or see Settings.',
+            result.anySourceOk
+                ? 'Stores answered, but no qualifying giveaways right now.'
+                : 'No data source reachable — tap retry or check your connection.',
           ),
-          duration: Duration(seconds: 4),
+          duration: const Duration(seconds: 4),
         ),
       );
     }
@@ -106,7 +108,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              _Header(repo: repo, now: _now),
+              _Header(
+                repo: repo,
+                now: _now,
+                refreshing: _refreshing,
+                onRefresh: _refresh,
+              ),
+              if (repo.lastErrors.isNotEmpty && offers.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _SourceErrorBanner(errors: repo.lastErrors, onRetry: _refresh),
+              ],
               const SizedBox(height: 14),
               _SearchField(controller: _search, onChanged: (_) => setState(() {})),
               const SizedBox(height: 14),
@@ -119,7 +130,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (offers.isEmpty)
                 _EmptyState(
                   refreshing: _refreshing,
-                  hasErrors: repo.lastErrors.isNotEmpty,
+                  errors: repo.lastErrors,
+                  filtered: _search.text.trim().isNotEmpty || _storeFilter != null,
                   onRetry: _refresh,
                 )
               else ...[
@@ -225,10 +237,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.repo, required this.now});
+  const _Header({
+    required this.repo,
+    required this.now,
+    required this.refreshing,
+    required this.onRefresh,
+  });
 
   final OfferRepository repo;
   final DateTime now;
+  final bool refreshing;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -283,7 +302,74 @@ class _Header extends StatelessWidget {
             child: Icon(Icons.cloud_done_outlined,
                 color: AppTheme.accent, size: 20),
           ),
+        const SizedBox(width: 4),
+        // Manual refresh: always available, no gesture required.
+        refreshing
+            ? const Padding(
+                padding: EdgeInsets.all(10),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : IconButton(
+                tooltip: 'Refresh giveaways',
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded),
+                color: AppTheme.accent,
+              ),
       ],
+    );
+  }
+}
+
+/// Shown when the feed has content but one or more sources failed on the
+/// last scan — names the stores and offers a one-tap retry.
+class _SourceErrorBanner extends StatelessWidget {
+  const _SourceErrorBanner({required this.errors, required this.onRetry});
+
+  final List<String> errors;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = errors.take(2).toList();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
+      decoration: BoxDecoration(
+        color: AppTheme.accentDim,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded,
+              size: 18, color: AppTheme.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in shown)
+                  Text(
+                    line,
+                    style: const TextStyle(
+                        fontSize: 11.5, height: 1.4),
+                  ),
+                if (errors.length > shown.length)
+                  Text(
+                    '+${errors.length - shown.length} more source issue(s)',
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppTheme.textSecondary),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
     );
   }
 }
@@ -392,47 +478,81 @@ class _SectionHeader extends StatelessWidget {
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.refreshing,
-    required this.hasErrors,
+    required this.errors,
+    required this.filtered,
     required this.onRetry,
   });
 
   final bool refreshing;
-  final bool hasErrors;
-  final VoidCallback onRetry;
+  final List<String> errors;
+  final bool filtered;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
+    final hasErrors = errors.isNotEmpty;
+    final String title;
+    final String detail;
+    if (refreshing) {
+      title = 'Scanning stores for free games…';
+      detail = 'GameDrop only lists full games that can be permanently\n'
+          'added to your account for free.';
+    } else if (filtered) {
+      title = 'No matching giveaways';
+      detail = 'Try a different search or store filter.';
+    } else if (hasErrors) {
+      title = 'Stores could not be reached';
+      detail = 'Cached offers (if any) are still shown above.\n'
+          'Check your connection and tap Retry.';
+    } else {
+      title = 'No qualifying giveaways right now';
+      detail = 'The stores were checked successfully — free-to-keep\n'
+          'deals will appear here as soon as they are found.';
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 64),
       child: Column(
         children: [
           Icon(
-            hasErrors ? Icons.cloud_off_outlined : Icons.sports_esports_outlined,
+            hasErrors
+                ? Icons.cloud_off_outlined
+                : filtered
+                    ? Icons.search_off_outlined
+                    : Icons.sports_esports_outlined,
             size: 56,
             color: AppTheme.textSecondary,
           ),
           const SizedBox(height: 16),
           Text(
-            refreshing
-                ? 'Scanning stores for free games…'
-                : hasErrors
-                    ? 'No data source reachable'
-                    : 'No giveaways found right now',
+            title,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'GameDrop only lists full games that can be permanently\nadded to your account for free.',
+          Text(
+            detail,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 12.5,
               height: 1.5,
             ),
           ),
+          if (hasErrors) ...[
+            const SizedBox(height: 12),
+            for (final line in errors.take(3))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  line,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: AppTheme.textSecondary, fontSize: 11.5),
+                ),
+              ),
+          ],
           const SizedBox(height: 18),
           OutlinedButton.icon(
             onPressed: onRetry,

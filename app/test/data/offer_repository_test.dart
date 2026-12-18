@@ -77,12 +77,72 @@ void main() {
       expect(repo.sourceLabel, 'Direct store scan');
     });
 
-    test('total failure yields offline status and no offers', () async {
+    test('total failure yields offline status and reports every source',
+        () async {
       final local = await freshLocal();
-      final repo = OfferRepository(local: local, directApi: FailingDirectStoreApi());
+      final repo =
+          OfferRepository(local: local, directApi: FailingDirectStoreApi());
       final result = await repo.refresh();
       expect(result.offers, isEmpty);
       expect(repo.sourceLabel, 'Offline');
+      expect(result.anySourceOk, isFalse);
+      expect(result.errors.length, 3); // Epic, Steam, GOG each named
+      expect(result.errors.join(' | '), contains('network unreachable'));
+    });
+
+    test('cached offers survive when every live source fails', () async {
+      final local = await freshLocal();
+      final repo =
+          OfferRepository(local: local, directApi: FakeDirectStoreApi([celestia]));
+      await repo.refresh();
+      expect(repo.offers.length, 1);
+
+      // Second scan: the network is gone. The feed must not be wiped.
+      final offline = FailingDirectStoreApi();
+      final repo2 = OfferRepository(local: local, directApi: offline);
+      repo2.loadFromCache();
+      final result = await repo2.refresh();
+      expect(result.offers.length, 1, reason: 'cache preserved on failure');
+      expect(result.offers.first.title, celestia.title);
+      expect(result.anySourceOk, isFalse);
+      expect(result.errors, isNotEmpty);
+    });
+
+    test('partial source failure keeps other sources and names the failure',
+        () async {
+      final local = await freshLocal();
+      final direct = FakeDirectStoreApi(
+        [celestia],
+        failures: {'Steam': 'store unavailable (HTTP 503)'},
+      );
+      final repo = OfferRepository(local: local, directApi: direct);
+      final result = await repo.refresh();
+      expect(result.anySourceOk, isTrue);
+      expect(result.offers.length, 1);
+      expect(result.errors, ['Steam: store unavailable (HTTP 503)']);
+    });
+
+    test('checked-but-empty is not an error', () async {
+      final local = await freshLocal();
+      final repo = OfferRepository(local: local, directApi: FakeDirectStoreApi([]));
+      final result = await repo.refresh();
+      expect(result.offers, isEmpty);
+      expect(result.errors, isEmpty);
+      expect(result.anySourceOk, isTrue);
+    });
+
+    test('works without Supabase entirely (direct scan only)', () async {
+      final local = await freshLocal();
+      final repo = OfferRepository(
+        local: local,
+        cloudApi: null, // Supabase not configured — the normal APK case
+        directApi: FakeDirectStoreApi([celestia, driftland]),
+      );
+      final result = await repo.refresh();
+      expect(result.offers.length, 2);
+      expect(result.anySourceOk, isTrue);
+      expect(result.errors, isEmpty);
+      expect(repo.sourceLabel, 'Direct store scan');
     });
 
     test('caches offers to local storage and reloads them', () async {

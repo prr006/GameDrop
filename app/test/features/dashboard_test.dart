@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamedrop/app.dart';
 import 'package:gamedrop/features/details/game_details_screen.dart';
+import 'package:gamedrop/data/api/direct_store_api.dart';
 import 'package:gamedrop/data/local/local_store.dart';
 import 'package:gamedrop/data/models/game_offer.dart';
 import 'package:gamedrop/data/offer_repository.dart';
@@ -71,12 +72,15 @@ Future<void> openDetailsDirect(
   await tester.pumpAndSettle();
 }
 
-Future<OfferRepository> buildRepo(List<GameOffer> offers) async {
+Future<OfferRepository> buildRepo(
+  List<GameOffer> offers, {
+  DirectStoreApi? direct,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final local = await LocalStore.load();
   final repo = OfferRepository(
     local: local,
-    directApi: FakeDirectStoreApi(offers),
+    directApi: direct ?? FakeDirectStoreApi(offers),
   );
   repo.loadFromCache();
   await local.saveOffers(offers);
@@ -174,13 +178,71 @@ void main() {
     expect(launcher.opened.single, celestia.claimUrl);
   });
 
-  testWidgets('empty state appears when no offers exist', (tester) async {
+  testWidgets('empty state distinguishes checked-empty from failures',
+      (tester) async {
+    // Checked OK, nothing qualifying: no scary error copy.
     final repo = await buildRepo([]);
     await tester.pumpWidget(appWith(repo));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('No giveaways found'), findsOneWidget);
+    expect(
+        find.textContaining('No qualifying giveaways'), findsOneWidget);
+    expect(find.textContaining('checked successfully'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('offline empty state names the failing sources', (tester) async {
+    final repo = await buildRepo([], direct: FailingDirectStoreApi());
+    await tester.pumpWidget(appWith(repo));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Stores could not be reached'), findsOneWidget);
+    expect(find.textContaining('network unreachable'), findsWidgets);
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('search with no matches shows a filter-specific empty state',
+      (tester) async {
+    final repo = await buildRepo(fixtureOffers);
+    await tester.pumpWidget(appWith(repo));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'zzz-no-such-game');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No matching giveaways'), findsOneWidget);
+  });
+
+  testWidgets('manual Refresh button triggers a new scan and shows offers',
+      (tester) async {
+    final direct = FakeDirectStoreApi([]);
+    final repo = await buildRepo([], direct: direct);
+    await tester.pumpWidget(appWith(repo));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No qualifying giveaways'), findsOneWidget);
+    final scansAfterLaunch = direct.calls;
+
+    // The store now has a giveaway; the manual button picks it up.
+    direct.offers.add(celestia);
+    await tapVisible(tester, find.byTooltip('Refresh giveaways'));
+    await tester.pumpAndSettle();
+
+    expect(direct.calls, greaterThan(scansAfterLaunch));
+    expect(find.text('Celestia: Void Runners'), findsWidgets);
+  });
+
+  testWidgets('partial source failure shows a labelled banner with retry',
+      (tester) async {
+    final direct = FakeDirectStoreApi(
+      [celestia],
+      failures: {'Steam': 'network unreachable'},
+    );
+    final repo = await buildRepo([celestia], direct: direct);
+    await tester.pumpWidget(appWith(repo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Celestia: Void Runners'), findsWidgets);
+    expect(find.textContaining('Steam: network unreachable'), findsOneWidget);
+    expect(find.text('Retry'), findsWidgets); // banner retry + empty retry
   });
 
   testWidgets('bottom navigation switches tabs', (tester) async {

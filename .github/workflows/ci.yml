@@ -96,6 +96,19 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: Live store probe (production parsers, real network)
+        working-directory: app
+        run: |
+          set +e
+          dart run bin/live_probe.dart > live_probe.txt 2>&1
+          STATUS=$?
+          grep "::notice::" live_probe.txt
+          if [ "$STATUS" != "0" ]; then
+            { echo "--- live probe tail ---"; tail -80 live_probe.txt; } > probe_tail.txt
+            python3 ../tool/ci_report.py --stderr-tail probe_tail.txt
+          fi
+          exit $STATUS
+
       - name: Flutter analyze & tests (annotated report)
         working-directory: app
         run: |

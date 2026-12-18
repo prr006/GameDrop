@@ -1,14 +1,68 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import '../models/game_offer.dart';
 
-/// Direct discovery from public store APIs — no backend required.
+/// Carries an already-classified failure message up to the report.
+class _SourceException implements Exception {
+  _SourceException(this.detail);
+  final String detail;
+  @override
+  String toString() => detail;
+}
+
+/// Where a direct scan succeeded or failed, per store.
+enum SourceState { ok, failed }
+
+/// One store's outcome inside a [DirectScanResult].
+class SourceReport {
+  const SourceReport(
+    this.name, {
+    required this.state,
+    this.detail = '',
+    this.offerCount = 0,
+  });
+
+  final String name;
+  final SourceState state;
+  final String detail;
+  final int offerCount;
+
+  @override
+  String toString() => state == SourceState.ok
+      ? '$name: ok ($offerCount qualifying)'
+      : '$name: $detail';
+}
+
+/// Result of a direct scan: offers plus a per-source report so failures
+/// are never silently converted into an empty list.
+class DirectScanResult {
+  const DirectScanResult({required this.offers, required this.reports});
+
+  final List<GameOffer> offers;
+  final List<SourceReport> reports;
+
+  /// True when at least one store answered successfully (even when it
+  /// reported no qualifying giveaways).
+  bool get anySourceOk =>
+      reports.any((r) => r.state == SourceState.ok);
+}
+
+/// Direct discovery from public store APIs — no backend, login or
+/// credentials required.
 ///
-/// This is live data from the official stores (Epic free-games promotions
-/// and the GOG store filter), mirrored by the Python backend adapters.
-/// Steam and GG.deals candidates come from the GameDrop cloud feed only.
+/// Sources (official store endpoints only):
+/// * Epic Games Store — `freeGamesPromotions` (official promotion record).
+/// * Steam — search + featured specials, verified per title against the
+///   official `appdetails` API before being accepted.
+/// * GOG — the store's own free-games filter with price evidence.
+///
+/// GG.deals is deliberately not queried: it offers no public API and its
+/// terms restrict automated access, so it is only used by the optional
+/// Python backend (default off) where the operator opts in.
 class DirectStoreApi {
   DirectStoreApi({http.Client? client}) : _client = client ?? http.Client();
 
@@ -20,28 +74,85 @@ class DirectStoreApi {
   static final Uri _gogFree = Uri.parse(
     'https://www.gog.com/games/ajax/filtered?mediaType=game&sort=popularity&page=1&price=free',
   );
+  static final Uri _steamSearch = Uri.parse(
+    'https://store.steampowered.com/search/results/'
+    '?query=&start=0&count=50&maxprice=free&specials=1&cc=us&l=en&json=1',
+  );
+  static final Uri _steamFeatured = Uri.parse(
+    'https://store.steampowered.com/api/featuredcategories?cc=us&l=en',
+  );
 
   static const Map<String, String> _headers = {
-    'User-Agent': 'GameDropApp/1.0',
+    'User-Agent': 'GameDropApp/1.1 (+https://github.com/prr006/GameDrop)',
     'Accept': 'application/json',
   };
 
+  static const List<String> _nameHints = [
+    'demo',
+    'trial',
+    'free weekend',
+    'free week',
+    'playtest',
+    'beta',
+  ];
+
   /// Fetches live giveaways straight from the stores. Individual source
-  /// failures are tolerated: the other source still contributes.
-  Future<List<GameOffer>> fetchOffers() async {
+  /// failures are reported, not swallowed: the other sources still
+  /// contribute and the caller can tell exactly what went wrong.
+  Future<DirectScanResult> fetchOffers() async {
     final offers = <GameOffer>[];
-    try {
-      offers.addAll(await _fetchEpic());
-    } catch (_) {
-      // Epic unavailable — direct source degrades to GOG only.
-    }
-    try {
-      offers.addAll(await _fetchGog());
-    } catch (_) {
-      // GOG unavailable — direct source degrades to Epic only.
-    }
-    return offers;
+    final reports = <SourceReport>[];
+
+    final epic = await _runSource('Epic Games Store', _fetchEpic, offers);
+    reports.add(epic);
+    final steam = await _runSource('Steam', _fetchSteam, offers);
+    reports.add(steam);
+    final gog = await _runSource('GOG', _fetchGog, offers);
+    reports.add(gog);
+
+    return DirectScanResult(offers: offers, reports: reports);
   }
+
+  Future<SourceReport> _runSource(
+    String name,
+    Future<List<GameOffer>> Function() fetcher,
+    List<GameOffer> into,
+  ) async {
+    try {
+      final found = await fetcher();
+      into.addAll(found);
+      return SourceReport(name,
+          state: SourceState.ok, offerCount: found.length);
+    } catch (e) {
+      // Catches Errors too: a payload shape change (TypeError/CastError)
+      // must surface as a parse failure, never as a crash or silence.
+      return SourceReport(name, state: SourceState.failed, detail: _describe(e));
+    }
+  }
+
+  /// Human-readable failure category. Never leaks stack traces.
+  static String _describe(Object error) {
+    if (error is _SourceException) return error.detail;
+    if (error is SocketException) return 'network unreachable';
+    if (error is TimeoutException) return 'timed out';
+    if (error is FormatException) return 'response could not be parsed';
+    if (error is TypeError) return 'response could not be parsed';
+    final text = error.toString();
+    final http = RegExp(r'HTTP (\d+)').firstMatch(text);
+    if (http != null) {
+      return 'store unavailable (HTTP ${http.group(1)})';
+    }
+    return 'request failed';
+  }
+
+  static bool _blockedByName(String title) {
+    final lower = title.toLowerCase();
+    return _nameHints.any(lower.contains);
+  }
+
+  // ------------------------------------------------------------------
+  // Epic Games Store
+  // ------------------------------------------------------------------
 
   Future<List<GameOffer>> _fetchEpic() async {
     final response = await _client
@@ -51,9 +162,8 @@ class DirectStoreApi {
       throw Exception('Epic promotions HTTP ${response.statusCode}');
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    final elements = (((payload['data'] as Map<String, dynamic>?)
-            ?['Catalog'] as Map<String, dynamic>?)?['searchStore']
-        as Map<String, dynamic>?)?['elements'] as List<dynamic>? ??
+    final elements = (((payload['data'] as Map<String, dynamic>?)?['Catalog']
+            as Map<String, dynamic>?)?['searchStore'] as Map<String, dynamic>?)?['elements'] as List<dynamic>? ??
         [];
     final offers = <GameOffer>[];
     for (final raw in elements) {
@@ -63,9 +173,47 @@ class DirectStoreApi {
     return offers;
   }
 
+  /// The claim slug can live in several places in the payload; recent
+  /// responses leave `productSlug`/`urlSlug` null and only fill
+  /// `offerMappings` / `catalogNs.mappings`.
+  static String _epicSlug(Map<String, dynamic> element) {
+    String clean(dynamic value) {
+      var slug = (value ?? '').toString().trim();
+      if (slug.endsWith('/home')) {
+        slug = slug.substring(0, slug.length - '/home'.length);
+      }
+      return slug.replaceAll(RegExp(r'/+$'), '');
+    }
+
+    final direct = clean(element['productSlug']);
+    if (direct.isNotEmpty) return direct;
+    final urlSlug = clean(element['urlSlug']);
+    if (urlSlug.isNotEmpty) return urlSlug;
+
+    List<dynamic> mappings(String key) {
+      final value = element[key];
+      if (value is List) return value;
+      if (value is Map<String, dynamic>) {
+        final inner = value['mappings'];
+        if (inner is List) return inner;
+      }
+      return const [];
+    }
+
+    for (final source in [mappings('offerMappings'), mappings('catalogNs')]) {
+      for (final entry in source) {
+        if (entry is Map<String, dynamic>) {
+          final slug = clean(entry['pageSlug']);
+          if (slug.isNotEmpty) return slug;
+        }
+      }
+    }
+    return '';
+  }
+
   GameOffer? _mapEpic(Map<String, dynamic> element) {
     final title = (element['title'] as String? ?? '').trim();
-    if (title.isEmpty) return null;
+    if (title.isEmpty || _blockedByName(title)) return null;
 
     final categories = ((element['categories'] as List<dynamic>?) ?? [])
         .map((c) => ((c as Map<String, dynamic>)['path'] ?? '').toString())
@@ -88,15 +236,19 @@ class DirectStoreApi {
     }
     if (promo == null) return null;
 
+    // Drop promotions whose window already closed; never show expired.
+    final endsAt = _parseDate(promo['endDate']);
+    if (!upcoming && endsAt != null && endsAt.isBefore(DateTime.now().toUtc())) {
+      return null;
+    }
+
     final price = element['price'] as Map<String, dynamic>?;
     final total = price?['totalPrice'] as Map<String, dynamic>?;
     final originalMinor = total?['originalPrice'] as num?;
     if (originalMinor != null && originalMinor <= 0) return null; // F2P
 
-    final slug = ((element['productSlug'] ?? element['urlSlug']) as String? ?? '')
-        .replaceAll(RegExp(r'/home$'), '');
-    final claimUrl =
-        slug.isEmpty ? '' : 'https://store.epicgames.com/p/$slug';
+    final slug = _epicSlug(element);
+    final claimUrl = slug.isEmpty ? '' : 'https://store.epicgames.com/p/$slug';
 
     String? cover;
     for (final image in (element['keyImages'] as List<dynamic>? ?? [])) {
@@ -117,7 +269,7 @@ class DirectStoreApi {
       coverUrl: cover,
       description: element['description'] as String?,
       startsAt: _parseDate(promo['startDate']),
-      endsAt: _parseDate(promo['endDate']),
+      endsAt: endsAt,
       status: upcoming ? OfferStatus.upcoming : OfferStatus.active,
       // The promotions payload is Epic's official store data.
       verification: VerificationStatus.verified,
@@ -127,6 +279,130 @@ class DirectStoreApi {
       discoveredAt: DateTime.now().toUtc(),
     );
   }
+
+  // ------------------------------------------------------------------
+  // Steam
+  // ------------------------------------------------------------------
+
+  /// Steam publishes no giveaway schedule, so this mirrors the backend:
+  /// collect candidates from search specials + featured specials, then
+  /// verify each one against the official `appdetails` endpoint. Only
+  /// titles that show a 100% discount on a normally paid, full game are
+  /// accepted; deadlines are never invented (`endsAt` stays null).
+  Future<List<GameOffer>> _fetchSteam() async {
+    final candidates = <String, String>{}; // appid -> title
+    final failures = <String>[];
+
+    try {
+      final response = await _client
+          .get(_steamSearch, headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw Exception('Steam search HTTP ${response.statusCode}');
+      }
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      final html = payload['results_html'] as String? ?? '';
+      final ids = RegExp(r'data-ds-appid="(\d+)"').allMatches(html).toList();
+      final titles =
+          RegExp(r'<span class="title">([^<]+)</span>').allMatches(html).toList();
+      for (var i = 0; i < ids.length; i++) {
+        final id = ids[i].group(1)!;
+        final title = i < titles.length ? titles[i].group(1)! : '';
+        candidates.putIfAbsent(id, () => title);
+      }
+    } on Exception catch (e) {
+      failures.add('steam search: ${_describe(e)}');
+    }
+
+    try {
+      final response = await _client
+          .get(_steamFeatured, headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw Exception('Steam featured HTTP ${response.statusCode}');
+      }
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      final specials =
+          ((payload['specials'] as Map<String, dynamic>?)?['items'] ?? [])
+              as List<dynamic>;
+      for (final item in specials) {
+        final map = item as Map<String, dynamic>;
+        if (map['discount_percent'] != 100) continue;
+        final id = '${map['id'] ?? ''}'.trim();
+        if (id.isNotEmpty) {
+          candidates.putIfAbsent(id, () => '${map['name'] ?? ''}');
+        }
+      }
+    } on Exception catch (e) {
+      failures.add('steam featured: ${_describe(e)}');
+    }
+
+    final offers = <GameOffer>[];
+    for (final entry in candidates.entries) {
+      final offer = await _verifySteamApp(entry.key, entry.value);
+      if (offer != null) offers.add(offer);
+    }
+    if (failures.length >= 2) {
+      // Both discovery endpoints failed — the source is unavailable.
+      throw _SourceException(failures.join('; '));
+    }
+    return offers;
+  }
+
+  Future<GameOffer?> _verifySteamApp(String appid, String title) async {
+    final uri = Uri.parse(
+      'https://store.steampowered.com/api/appdetails?appids=$appid&cc=us&l=en',
+    );
+    Map<String, dynamic> data;
+    try {
+      final response = await _client
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      final entry = payload[appid] as Map<String, dynamic>?;
+      if (entry == null || entry['success'] != true) return null;
+      data = entry['data'] as Map<String, dynamic>;
+    } on Exception {
+      return null; // one unverifiable title must not kill the scan
+    }
+
+    final name = (data['name'] as String? ?? title).trim();
+    if (name.isEmpty || _blockedByName(name)) return null;
+    if ((data['type'] as String? ?? 'game') != 'game') return null;
+    if (data['is_free'] == true) return null; // free-to-play
+
+    final price = data['price_overview'] as Map<String, dynamic>?;
+    final discount = price?['discount_percent'];
+    final original = price?['initial'] as num?;
+    if (discount != 100) return null;
+    if (original == null || original <= 0) return null;
+
+    return GameOffer(
+      fingerprint: 'steam:$appid',
+      store: GameStore.steam,
+      title: name,
+      claimUrl: 'https://store.steampowered.com/app/$appid/',
+      source: OfferOrigin.steam,
+      externalId: appid,
+      coverUrl: data['header_image'] as String?,
+      description: data['short_description'] as String?,
+      startsAt: null,
+      // Steam does not expose promotion end dates — never invented.
+      endsAt: null,
+      status: OfferStatus.active,
+      verification: VerificationStatus.verified,
+      verificationSource: 'steam appdetails',
+      verificationDetail:
+          '100% off on official Steam appdetails, base game, non-zero original price',
+      qualificationSummary: 'full_game; paid_now_free; active_end_unknown',
+      discoveredAt: DateTime.now().toUtc(),
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // GOG
+  // ------------------------------------------------------------------
 
   Future<List<GameOffer>> _fetchGog() async {
     final response = await _client
@@ -149,6 +425,7 @@ class DirectStoreApi {
     final title = (product['title'] as String? ?? '').trim();
     final productType = (product['productType'] as String? ?? 'game').toLowerCase();
     if (title.isEmpty || productType != 'game') return null;
+    if (_blockedByName(title)) return null;
 
     final price = product['price'] as Map<String, dynamic>? ?? {};
     final base = double.tryParse('${price['baseAmount']}') ?? 0;
