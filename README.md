@@ -166,6 +166,13 @@ against the live store APIs, so the discovery pipeline stays verified.
 | `backend/tests/` (pytest) | Qualification rules, all four source adapters (fixtures), verification verdicts, dedupe/merge, engine pipeline incl. duplicate-notification prevention, Supabase REST layer, FCM dispatch, config redaction, migration sanity |
 | `app/test/` (flutter_test) | Model JSON, formatting, repository merge/cache, dashboard (filters, search, countdowns), details (claim button, unconfirmed dates), notification flow (history, dedupe, deep-link, permissions), golden screenshots |
 
+Latest CI results (GitHub Actions, run 50194449817 (tests) and 50199416613 (release)):
+
+- Backend: **97 tests passed**, 85% line coverage, all modules byte-compiled.
+- App: `flutter analyze` clean; **50 tests passed** (models, formatting,
+  repository, dashboard, details, notifications, 5 golden screenshots);
+  release APK built and verified (manifest + classes.dex + aapt badging).
+
 Tests that require live credentials (real Supabase project, real FCM
 project) are not silently skipped — they run against the REST/HTTP
 interfaces with recorded fixtures, and the exact remaining live steps are
@@ -173,13 +180,29 @@ documented above.
 
 ## Release APK
 
+- **Download:** <https://github.com/prr006/GameDrop/releases/download/v1.0.0/app-release.apk>
+  (all assets: <https://github.com/prr006/GameDrop/releases/tag/v1.0.0>)
 - **Package name:** `com.gamedrop.app`
 - **Version:** 1.0.0 (versionCode 1)
-- **Artifact:** `build/app/outputs/flutter-apk/app-release.apk`
+- **Size:** 55,864,543 bytes (53 MiB)
+- **SHA-256:** `7a22e2aa80ea14379119b0b7155214d5986a5a7abbbee9c5bbb4d2995c78365d`
+  (also in [`SHA256SUMS.txt`](https://github.com/prr006/GameDrop/releases/download/v1.0.0/SHA256SUMS.txt)
+  on the release)
 
 The release APK is signed with the debug certificate so it can be
 sideloaded for evaluation. For Play Store distribution, add your own
 keystore (`android/app/build.gradle` has the TODO marker).
+
+## What is operational today
+
+| Part | State |
+| --- | --- |
+| Flutter app (all screens, claim hand-off, history, notification log, per-store prefs) | **Working** — built and tested end-to-end in CI, shipped as the release APK above |
+| Python giveaway engine (Epic/Steam/GOG/GG.deals ingest, qualification, verification, dedupe, CLI) | **Working** — 97 pytest cases green (85% coverage), dry-run CLI verified against the live GitHub runner |
+| Scheduled GitHub Actions (`engine-check.yml` every 6 h) | **Working in dry-run** against the live store APIs; switches to live Supabase/FCM writes once the repo secrets below are set |
+| Supabase PostgreSQL + REST feed | **Not yet provisioned** — migrations and code are ready (see above); needs a real project + secrets |
+| Firebase Cloud Messaging push | **Not yet provisioned** — dispatch code, topic model and in-app subscription are ready; needs a real Firebase project + secrets |
+| Live notifications to a phone | Depends on the two rows above; the in-app notification history/dedupe already works locally with simulated messages |
 
 ## Security notes
 
@@ -195,10 +218,12 @@ keystore (`android/app/build.gradle` has the TODO marker).
 
 Captured from the app itself (widget-rendered golden tests):
 
+Rendered by the app's golden tests and published on the release:
+
 | Dashboard | Details | History |
 | --- | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Details](docs/screenshots/details.png) | ![History](docs/screenshots/history.png) |
+| ![Dashboard](https://github.com/prr006/GameDrop/releases/download/v1.0.0/dashboard.png) | ![Details](https://github.com/prr006/GameDrop/releases/download/v1.0.0/details.png) | ![History](https://github.com/prr006/GameDrop/releases/download/v1.0.0/history.png) |
 
 | Notifications | Settings |
 | --- | --- |
-| ![Notifications](docs/screenshots/notifications.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Notifications](https://github.com/prr006/GameDrop/releases/download/v1.0.0/notifications.png) | ![Settings](https://github.com/prr006/GameDrop/releases/download/v1.0.0/settings.png) |
