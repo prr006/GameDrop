@@ -56,13 +56,22 @@ jobs:
           cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
           cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
           # Align AGP/Kotlin plugin versions with this Flutter SDK's template.
-          for plugin in "com.android.application" "org.jetbrains.kotlin.android"; do
-            ver=$(grep -oP "id \"$plugin\" version \"\K[^"]+" /tmp/bootstrap/android/settings.gradle || true)
-            if [ -n "$ver" ]; then
-              sed -i "s/id \"$plugin\" version \"[^\"]*\"/id \"$plugin\" version \"$ver\"/" android/settings.gradle
-            fi
-          done
-          grep -E "com.android.application|kotlin.android" android/settings.gradle
+          python3 - <<'EOF'
+          import re
+          tpl = open('/tmp/bootstrap/android/settings.gradle').read()
+          cur = open('android/settings.gradle').read()
+          for plugin in ('com.android.application', 'org.jetbrains.kotlin.android'):
+              m = re.search(r'id "%s" version "([^"]+)"' % re.escape(plugin), tpl)
+              if m:
+                  cur = re.sub(
+                      r'(id "%s" version ")[^"]+(")' % re.escape(plugin),
+                      lambda _m: _m.group(1) + m.group(1) + _m.group(2),
+                      cur,
+                  )
+          open('android/settings.gradle', 'w').write(cur)
+          print(cur)
+          EOF
+          grep -E 'com.android.application|kotlin.android' android/settings.gradle
 
       - name: Flutter pub get
         working-directory: app
