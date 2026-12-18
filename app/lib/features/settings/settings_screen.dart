@@ -80,7 +80,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text(
                       repo.lastSuccessfulScan == null
                           ? 'No successful scan yet'
-                          : 'Last successful scan: ${Format.relative(repo.lastSuccessfulScan, now: OfferRepository.now())}',
+                          : 'Last successful scan: ${Format.relative(repo.lastSuccessfulScan, now: AppClock.now())}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
