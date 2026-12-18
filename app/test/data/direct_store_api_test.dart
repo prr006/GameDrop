@@ -13,7 +13,11 @@ import 'package:http/testing.dart';
 /// `featuredcategories` + `appdetails`, GOG `games/ajax/filtered`) and are
 /// regression-locked against live probing (see `app/bin/live_probe.dart`).
 void main() {
-  DirectStoreApi apiWith(MockClient client) => DirectStoreApi(client: client);
+  // Fixed scan time: fixture promo windows are relative to this instant.
+  DirectStoreApi apiWith(MockClient client) => DirectStoreApi(
+        client: client,
+        clock: () => DateTime.utc(2026, 12, 17, 18),
+      );
 
   group('Epic freeGamesPromotions', () {
     test(
@@ -32,7 +36,13 @@ void main() {
       expect(result.reports
           .firstWhere((r) => r.name == 'Epic Games Store')
           .state, SourceState.ok);
-      expect(epic.length, 2, reason: 'active game + upcoming game, DLC/F2P/none filtered');
+      expect(epic.length, 3,
+          reason: 'active + upcoming + zero-price promo game; DLC/none filtered');
+      // REGRESSION (live-verified 2026-12-17): the payload zeroes
+      // originalPrice while the promo window is open, so a zero price
+      // must NOT disqualify an otherwise valid free-to-keep promo.
+      final zeroPrice = epic.firstWhere((o) => o.title == 'Forever Free Shooter');
+      expect(zeroPrice.status, OfferStatus.active);
       final voidRunners = epic.firstWhere((o) => o.title == 'Void Runners');
       expect(voidRunners.claimUrl, 'https://store.epicgames.com/p/void-runners');
       expect(voidRunners.status, OfferStatus.active);
@@ -44,8 +54,6 @@ void main() {
       expect(upcoming.claimUrl, 'https://store.epicgames.com/p/starfall-tactics');
 
       expect(epic.any((o) => o.title == 'Some DLC Pack'), isFalse);
-      expect(epic.any((o) => o.title == 'Forever Free Shooter'), isFalse,
-          reason: 'free-to-play (originalPrice 0) excluded');
       expect(epic.any((o) => o.title == 'No Promotion Game'), isFalse);
     });
 
@@ -147,6 +155,28 @@ void main() {
           reason: 'free-to-play title (is_free) excluded');
       expect(steam.any((o) => o.externalId == '777004'), isFalse,
           reason: 'ordinary 80% discount excluded');
+    });
+
+    test('REGRESSION: current search vintage returns items, not results_html',
+        () async {
+      final api = apiWith(MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('search')) {
+          return http.Response(_steamSearchItemsPayload, 200);
+        }
+        if (path.contains('featuredcategories')) {
+          return http.Response('{"specials": {"items": []}}', 200);
+        }
+        if (path.contains('appdetails')) {
+          return http.Response(_steamAppdetails['777001']!, 200);
+        }
+        return http.Response('not found', 404);
+      }));
+      final result = await api.fetchOffers();
+      final steam =
+          result.offers.where((o) => o.store == GameStore.steam).toList();
+      expect(steam.length, 1);
+      expect(steam.single.title, 'Driftland: The Magic Revival');
     });
 
     test('a failed appdetails lookup drops only that candidate', () async {

@@ -76,16 +76,20 @@ void main() {
           String windows = '';
           final promo = e['promotions'];
           if (promo is Map) {
-            final pros = promo['promotionalOffers'] as List<dynamic>? ?? [];
-            for (final bucket in pros) {
-              for (final p2 in ((bucket as Map)['promotionalOffers']
-                      as List<dynamic>? ??
-                  [])) {
-                final m = p2 as Map<String, dynamic>;
-                windows += ' [${m['startDate']}..${m['endDate']} '
-                    'disc=${m['discountSetting']?['discountPercentage']}]';
+            void walk(Object? buckets, String kind) {
+              for (final bucket in (buckets as List<dynamic>? ?? [])) {
+                for (final p2 in ((bucket as Map)['promotionalOffers']
+                        as List<dynamic>? ??
+                    [])) {
+                  final m = p2 as Map<String, dynamic>;
+                  windows += ' [$kind ${m['startDate']}..${m['endDate']} '
+                      'disc=${m['discountSetting']?['discountPercentage']}]';
+                }
               }
             }
+
+            walk(promo['promotionalOffers'], 'active');
+            walk(promo['upcomingPromotionalOffers'], 'upcoming');
           }
           note('RAW epic element: "${e['title']}" resolvedSlug="$slug" '
               'productSlug=${e['productSlug']} promo=${e['promotions'] != null} '
@@ -106,8 +110,15 @@ void main() {
         final payload = jsonDecode(body) as Map<String, dynamic>;
         final html = '${payload['results_html'] ?? ''}';
         final ids = RegExp(r'data-ds-appid="(\d+)"').allMatches(html).length;
+        final items = payload['items'] as List<dynamic>? ?? [];
+        String sample = '';
+        if (items.isNotEmpty) {
+          final first = items.first as Map<String, dynamic>;
+          sample = ' first=[${first.keys.join(', ')}]';
+        }
         note('RAW steam-search: HTTP 200, results_html ${html.length} chars, '
-            '$ids appids, keys=[${payload.keys.join(', ')}]');
+            '$ids appids, ${items.length} items$sample, '
+            'keys=[${payload.keys.join(', ')}]');
       },
     );
 
@@ -144,7 +155,8 @@ void main() {
         }
         final payload = jsonDecode(body) as Map<String, dynamic>;
         final products = payload['products'] as List<dynamic>? ?? [];
-        note('RAW gog-free: HTTP 200, ${products.length} products');
+        note('RAW gog-free: HTTP 200, ${products.length} products, '
+            'body ${body.length} chars, keys=[${payload.keys.join(', ')}]');
         for (final item in products.take(6)) {
           final p = item as Map<String, dynamic>;
           final price = p['price'] as Map<String, dynamic>? ?? {};

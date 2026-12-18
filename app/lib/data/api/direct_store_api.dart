@@ -64,9 +64,16 @@ class DirectScanResult {
 /// terms restrict automated access, so it is only used by the optional
 /// Python backend (default off) where the operator opts in.
 class DirectStoreApi {
-  DirectStoreApi({http.Client? client}) : _client = client ?? http.Client();
+  DirectStoreApi({http.Client? client, DateTime Function()? clock})
+      : _client = client ?? http.Client(),
+        _clock = clock;
 
   final http.Client _client;
+
+  /// Injectable clock for deterministic tests (defaults to real time).
+  final DateTime Function()? _clock;
+
+  DateTime _now() => _clock?.call() ?? DateTime.now().toUtc();
 
   static final Uri _epicPromotions = Uri.parse(
     'https://store-site-backend-static-ipv4.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=US',
@@ -178,7 +185,10 @@ class DirectStoreApi {
   /// `offerMappings` / `catalogNs.mappings`.
   static String _epicSlug(Map<String, dynamic> element) {
     String clean(dynamic value) {
-      var slug = (value ?? '').toString().trim();
+      // Live payloads carry `productSlug: []` rather than null sometimes;
+      // only real strings can be slugs.
+      if (value is! String) return '';
+      var slug = value.trim();
       if (slug.endsWith('/home')) {
         slug = slug.substring(0, slug.length - '/home'.length);
       }
@@ -238,14 +248,15 @@ class DirectStoreApi {
 
     // Drop promotions whose window already closed; never show expired.
     final endsAt = _parseDate(promo['endDate']);
-    if (!upcoming && endsAt != null && endsAt.isBefore(DateTime.now().toUtc())) {
+    if (!upcoming && endsAt != null && endsAt.isBefore(_now())) {
       return null;
     }
 
-    final price = element['price'] as Map<String, dynamic>?;
-    final total = price?['totalPrice'] as Map<String, dynamic>?;
-    final originalMinor = total?['originalPrice'] as num?;
-    if (originalMinor != null && originalMinor <= 0) return null; // F2P
+    // NOTE: live payloads zero `price.totalPrice.originalPrice` while the
+    // promo window is open (verified by the CI live probe — e.g. "My Time
+    // at Sandrock", 2026-12-17), so price fields cannot separate F2P here.
+    // F2P titles do not appear in freeGamesPromotions (promo-only
+    // endpoint); the name hints and the DLC rules above provide strictness.
 
     final slug = _epicSlug(element);
     final claimUrl = slug.isEmpty ? '' : 'https://store.epicgames.com/p/$slug';
@@ -276,7 +287,7 @@ class DirectStoreApi {
       verificationSource: 'epic freeGamesPromotions',
       verificationDetail: 'official promotion record with 100% discount',
       qualificationSummary: 'full_game; paid_now_free; official_window',
-      discoveredAt: DateTime.now().toUtc(),
+      discoveredAt: _now(),
     );
   }
 
@@ -301,6 +312,17 @@ class DirectStoreApi {
         throw Exception('Steam search HTTP ${response.statusCode}');
       }
       final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      // Current vintage: {"desc": …, "items": [{id, name, …}]}.
+      final items = payload['items'];
+      if (items is List) {
+        for (final item in items) {
+          final map = item as Map<String, dynamic>;
+          final id = '${map['id'] ?? ''}'.trim();
+          if (id.isEmpty) continue;
+          candidates.putIfAbsent(id, () => '${map['name'] ?? ''}'.trim());
+        }
+      }
+      // Legacy vintage: results_html carrying data-ds-appid + title.
       final html = payload['results_html'] as String? ?? '';
       final ids = RegExp(r'data-ds-appid="(\d+)"').allMatches(html).toList();
       final titles =
@@ -396,7 +418,7 @@ class DirectStoreApi {
       verificationDetail:
           '100% off on official Steam appdetails, base game, non-zero original price',
       qualificationSummary: 'full_game; paid_now_free; active_end_unknown',
-      discoveredAt: DateTime.now().toUtc(),
+      discoveredAt: _now(),
     );
   }
 
@@ -466,7 +488,7 @@ class DirectStoreApi {
       verificationSource: 'gog games ajax',
       verificationDetail: 'paid game priced at zero on official GOG data',
       qualificationSummary: 'full_game; paid_now_free; active_end_unknown',
-      discoveredAt: DateTime.now().toUtc(),
+      discoveredAt: _now(),
     );
   }
 
