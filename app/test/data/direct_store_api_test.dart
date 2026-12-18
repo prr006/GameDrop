@@ -32,7 +32,7 @@ void main() {
       expect(result.reports
           .firstWhere((r) => r.name == 'Epic Games Store')
           .state, SourceState.ok);
-      expect(epic.length, 3, reason: 'valid game + upcoming game, DLC/F2P/none filtered');
+      expect(epic.length, 2, reason: 'active game + upcoming game, DLC/F2P/none filtered');
       final voidRunners = epic.firstWhere((o) => o.title == 'Void Runners');
       expect(voidRunners.claimUrl, 'https://store.epicgames.com/p/void-runners');
       expect(voidRunners.status, OfferStatus.active);

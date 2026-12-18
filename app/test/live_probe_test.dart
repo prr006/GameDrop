@@ -70,8 +70,26 @@ void main() {
               slug = '${(om.first as Map)['pageSlug'] ?? ''}';
             }
           }
+          final price = ((e['price'] as Map<String, dynamic>?)?['totalPrice']
+                  as Map<String, dynamic>?)?['originalPrice'] ??
+              'none';
+          String windows = '';
+          final promo = e['promotions'];
+          if (promo is Map) {
+            final pros = promo['promotionalOffers'] as List<dynamic>? ?? [];
+            for (final bucket in pros) {
+              for (final p2 in ((bucket as Map)['promotionalOffers']
+                      as List<dynamic>? ??
+                  [])) {
+                final m = p2 as Map<String, dynamic>;
+                windows += ' [${m['startDate']}..${m['endDate']} '
+                    'disc=${m['discountSetting']?['discountPercentage']}]';
+              }
+            }
+          }
           note('RAW epic element: "${e['title']}" resolvedSlug="$slug" '
-              'productSlug=${e['productSlug']} promo=${e['promotions'] != null}');
+              'productSlug=${e['productSlug']} promo=${e['promotions'] != null} '
+              'originalPrice=$price windows=$windows');
         }
       },
     );
