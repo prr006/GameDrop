@@ -81,7 +81,16 @@ jobs:
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release
+        run: |
+          set +e
+          flutter build apk --release > build_log.txt 2>&1
+          STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            { echo "--- build log tail ---"; tail -120 build_log.txt; } > build_tail.txt
+            python3 ../tool/ci_report.py --stderr-tail build_tail.txt
+          fi
+          tail -30 build_log.txt
+          exit $STATUS
 
       - name: Verify APK artifact
         working-directory: app
