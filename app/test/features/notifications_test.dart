@@ -70,6 +70,10 @@ void main() {
       claimUrl: 'https://www.gog.com/game/echoes_of_the_deep',
       storeId: 'gog',
     ));
+    // Deliver the stream event, run the zero-timers in the open-details
+    // chain, then settle the route animation.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
     await tester.pumpAndSettle();
 
     // Tap opens the offer *details* in-app (the store page opens only

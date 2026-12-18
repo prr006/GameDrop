@@ -24,9 +24,11 @@ void main() {
       title: 'Free game this week',
       description: 'Get it at <a href="https://store.epicgames.com/p/abc">the store</a>',
     )));
-    expect(items, hasLength(1));
-    expect(items.single['title'], 'Free game this week');
-    expect(items.single['_xml'], contains('href="https://store.epicgames.com/p/abc"'));
+    expect(items, hasLength(1), reason: 'parsed items: $items');
+    expect(items.single['title'], 'Free game this week',
+        reason: 'parsed items: $items');
+    expect(items.single['_xml'], contains('href="https://store.epicgames.com/p/abc"'),
+        reason: 'parsed items: $items');
   });
 
   group('hint extraction', () {
