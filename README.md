@@ -230,7 +230,7 @@ against the live store APIs, so the discovery pipeline stays verified.
 | `backend/tests/` (pytest) | Qualification rules, all four source adapters (fixtures), verification verdicts, dedupe/merge, engine pipeline incl. duplicate-notification prevention, Supabase REST layer, FCM dispatch, config redaction, migration sanity |
 | `app/test/` (flutter_test) | Model JSON, formatting, direct store scanning against realistic Epic/Steam/GOG payload fixtures (incl. live-shape regressions), repository merge/cache/partial-failure semantics, dashboard (filters, search, countdowns, refresh, error banners, 4 empty states), details (claim button, unconfirmed dates), notification flow (history, dedupe, deep-link, permissions), golden screenshots, and a gated live-network probe |
 
-Latest CI results (GitHub Actions run 50224807032):
+Latest CI results (GitHub Actions run 50224807032; release run 50225768336):
 
 - Backend: **97 tests passed**, 85% line coverage, all modules byte-compiled.
 - App: `flutter analyze` clean; **70 tests** (69 passed + 1 CI-only live
@@ -252,9 +252,10 @@ documented above.
   (all assets: <https://github.com/prr006/GameDrop/releases/tag/v1.0.1>)
 - **Package name:** `com.gamedrop.app`
 - **Version:** 1.0.1 (versionCode 2)
-- **Size / SHA-256:** see
-  [`SHA256SUMS.txt`](https://github.com/prr006/GameDrop/releases/download/v1.0.1/SHA256SUMS.txt)
-  on the release (also printed by the release workflow's annotations).
+- **Size:** 56,028,659 bytes (53 MiB)
+- **SHA-256:** `f3b307cfeb0e6b2a5ed344a43744e9fb5d51b034527c8a6d4a57556cc58418c4`
+  (also in [`SHA256SUMS.txt`](https://github.com/prr006/GameDrop/releases/download/v1.0.1/SHA256SUMS.txt)
+  on the release; taken from release run 50225768336 annotations).
   v1.0.0 (previous): 55,864,543 bytes,
   `7a22e2aa80ea14379119b0b7155214d5986a5a7abbbee9c5bbb4d2995c78365d`.
 
