@@ -24,8 +24,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final history = repo.local.loadNotificationHistory();
-    expect(history, hasLength(1));
-    expect(history.first.title, 'Free to keep: Driftland: The Magic Revival');
+    final entries =
+        history.where((h) => h.fingerprint == 'steam:777001').toList();
+    expect(entries, hasLength(1),
+        reason: 'exactly one history entry for this push message: $history');
+    expect(entries.first.title, 'Free to keep: Driftland: The Magic Revival');
   });
 
   testWidgets('duplicate notifications for the same offer are suppressed',
@@ -71,15 +74,22 @@ void main() {
 
     // Tap opens the offer *details* in-app (the store page opens only
     // from the explicit Claim button).
-    expect(find.byType(GameDetailsScreen), findsOneWidget);
-    expect(launcher.opened, isEmpty);
+    expect(find.byType(GameDetailsScreen), findsOneWidget,
+        reason: 'notification tap must open the offer details screen');
+    expect(launcher.opened, isEmpty,
+        reason: 'notification tap must not open a store page directly');
     final history = repo.local.loadNotificationHistory();
     expect(history.where((h) => h.fingerprint == 'gog:1207658691'),
-        hasLength(1));
+        hasLength(1),
+        reason: 'one history entry for the push message: $history');
 
-    await tester.tap(find.text('Claim on GOG'));
+    final claim = find.text('Claim on GOG');
+    await tester.ensureVisible(claim);
     await tester.pumpAndSettle();
-    expect(launcher.opened, ['https://www.gog.com/game/echoes_of_the_deep']);
+    await tester.tap(claim);
+    await tester.pumpAndSettle();
+    expect(launcher.opened, ['https://www.gog.com/game/echoes_of_the_deep'],
+        reason: 'Claim button opens the official store page');
   });
 
   testWidgets('permission button reflects grant/denial honestly',

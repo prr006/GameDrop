@@ -33,6 +33,7 @@ void main() {
     RssHintApi apiWith(String body, DateTime now) => RssHintApi(
           client: MockClient((_) async => http.Response(body, 200)),
           clock: () => now,
+          feeds: [RssHintApi.defaultFeeds.first],
         );
 
     test('free-to-keep announcement with a product URL becomes a hint',

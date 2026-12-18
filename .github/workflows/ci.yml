@@ -168,6 +168,20 @@ jobs:
             exit 1
           fi
 
+      - name: Upload Flutter logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-logs
+          path: |
+            app/test_expanded.txt
+            app/analyze.txt
+            app/goldens_gen.txt
+            app/live_probe.txt
+            app/live_probe_results.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build release APK
         working-directory: app
         run: |

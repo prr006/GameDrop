@@ -78,9 +78,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             const Text(
               'Notifications',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
@@ -159,7 +161,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     isThreeLine: true,
                   ),
                 ),
-          ],
+            ],
+          ),
         ),
       ),
     );
