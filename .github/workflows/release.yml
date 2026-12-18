@@ -106,11 +106,11 @@ jobs:
           test -s "$APK"
           sha256sum "$APK" > SHA256SUMS.txt
           mkdir -p release-assets/screenshots
-          cp "$APK" release-assets/app-release.apk
+          cp "$APK" app/release-assets/app-release.apk
           cp SHA256SUMS.txt release-assets/
-          cp test/screenshots/goldens/*.png release-assets/screenshots/
+          cp test/screenshots/goldens/*.png app/release-assets/screenshots/
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-          "$BT/aapt" dump badging "$APK" | head -5 > release-assets/apk-badging.txt
+          "$BT/aapt" dump badging "$APK" | head -5 > app/release-assets/apk-badging.txt
           cat SHA256SUMS.txt
           SIZE=$(stat -c%s "$APK")
           SHA=$(cut -d' ' -f1 SHA256SUMS.txt)
@@ -128,16 +128,16 @@ jobs:
               gh release create "$TAG" \
                 --title "GameDrop $TAG" \
                 --notes "$NOTES" \
-                release-assets/app-release.apk \
-                release-assets/SHA256SUMS.txt \
-                release-assets/apk-badging.txt \
-                release-assets/screenshots/dashboard.png \
-                release-assets/screenshots/details.png \
-                release-assets/screenshots/history.png \
-                release-assets/screenshots/notifications.png \
-                release-assets/screenshots/settings.png
+                app/release-assets/app-release.apk \
+                app/release-assets/SHA256SUMS.txt \
+                app/release-assets/apk-badging.txt \
+                app/release-assets/screenshots/dashboard.png \
+                app/release-assets/screenshots/details.png \
+                app/release-assets/screenshots/history.png \
+                app/release-assets/screenshots/notifications.png \
+                app/release-assets/screenshots/settings.png
             else
-              gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt release-assets/apk-badging.txt release-assets/screenshots/*.png --clobber
+              gh release upload "$TAG" app/release-assets/app-release.apk app/release-assets/SHA256SUMS.txt app/release-assets/apk-badging.txt app/release-assets/screenshots/*.png --clobber
             fi
             echo "::notice::release URL: $(gh release view "$TAG" --json url --jq .url)"
             gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
