@@ -164,7 +164,7 @@ class ItadApi implements OfferScanner {
 
       // PC platforms only.
       final platforms = [
-        ...?(game['platforms'] as List<dynamic>? ?? const [])
+        ...(game['platforms'] as List<dynamic>? ?? const [])
             .map((p) => '${(p as Map)['name'] ?? ''}'.toLowerCase()),
       ];
       if (platforms.isNotEmpty &&

@@ -21,9 +21,11 @@ class GameDetailsScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(offer.store.label),
       ),
-      body: ListView(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-        children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: offer.coverUrl == null
@@ -221,7 +223,8 @@ class GameDetailsScreen extends StatelessWidget {
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

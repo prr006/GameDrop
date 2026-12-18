@@ -12,8 +12,6 @@
 /// same giveaway (the repository merge then credits both sources).
 library;
 
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
 import '../models/game_offer.dart';

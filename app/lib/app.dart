@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +58,10 @@ class _GameDropAppState extends State<GameDropApp> {
   /// platforms) deep links are simply unavailable and notification taps
   /// still work through the push/local payload paths.
   void _watchDeepLinks() {
+    // Platform plugin channels do not exist under `flutter test`; probing
+    // them would surface framework exceptions. Notification taps still
+    // route through the push/local payload paths there.
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return;
     try {
       final appLinks = AppLinks();
       appLinks.getInitialLink().then(_openFromUri).catchError((Object _) {});
