@@ -34,9 +34,17 @@ void installFakeImageHttp() {
   });
 }
 
-/// Scrolls [finder] into view (cards sit below the fold on the default
-/// 800x600 test surface) and taps it.
+/// Scrolls [finder] into view (lazy lists build children on demand and
+/// cards sit below the fold on the default 800x600 test surface) and taps it.
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.dragUntilVisible(
+      finder,
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   final target = finder.hitTestable();
@@ -101,7 +109,11 @@ void main() {
     expect(find.textContaining('left'), findsWidgets);
     // The upcoming section sits below the fold of the default test
     // surface and is built lazily: scroll it into existence first.
-    await tester.scrollUntilVisible(find.text('Upcoming offers'), 300);
+    await tester.dragUntilVisible(
+      find.text('Upcoming offers'),
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Upcoming offers'), findsOneWidget,
         reason:
