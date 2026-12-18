@@ -107,7 +107,7 @@ void main() {
         final html = '${payload['results_html'] ?? ''}';
         final ids = RegExp(r'data-ds-appid="(\d+)"').allMatches(html).length;
         note('RAW steam-search: HTTP 200, results_html ${html.length} chars, '
-            '$ids appids');
+            '$ids appids, keys=[${payload.keys.join(', ')}]');
       },
     );
 
