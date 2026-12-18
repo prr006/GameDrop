@@ -105,7 +105,7 @@ class RssHintApi implements OfferScanner {
     for (final match in itemRe.allMatches(text)) {
       final body = match.group(1) ?? '';
       String field(String name) {
-        final re = RegExp(String.raw`<$name\b[^>]*>([\s\S]*?)</$name>`,
+        final re = RegExp('<$name' '\\b[^>]*>([\\s\\S]*?)</$name>',
             caseSensitive: false);
         return stripTags(re.firstMatch(body)?.group(1) ?? '').trim();
       }
