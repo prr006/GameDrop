@@ -1,0 +1,151 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build APK & publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bootstrap Android wrapper
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.gamedrop --project-name gamedrop /tmp/bootstrap
+          cp /tmp/bootstrap/android/gradlew /tmp/bootstrap/android/gradlew.bat android/
+          mkdir -p android/gradle/wrapper
+          cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/
+          cp /tmp/bootstrap/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/
+          # Align AGP/Kotlin plugin versions with this Flutter SDK's template.
+          python3 - <<'EOF'
+          import os, re
+
+          base = '/tmp/bootstrap/android'
+          tpl = ''
+          for name in ('settings.gradle', 'settings.gradle.kts'):
+              path = os.path.join(base, name)
+              if os.path.exists(path):
+                  tpl += open(path).read()
+          toml_path = os.path.join(base, 'gradle', 'libs.versions.toml')
+          toml = open(toml_path).read() if os.path.exists(toml_path) else ''
+
+          cur = open('android/settings.gradle').read()
+          found = False
+          for plugin in ('com.android.application', 'org.jetbrains.kotlin.android'):
+              key = 'agp' if 'android.application' in plugin else 'kotlin'
+              m = re.search(r'id\s*[( ]["\']%s["\'][) ]+version\s*["\']([^"\']+)["\']' % re.escape(plugin), tpl)
+              if not m:
+                  m = re.search(r'%s\s*=\s*["\']([^"\']+)["\']' % key, toml)
+              if not m and key == 'agp':
+                  m = re.search(r'androidGradlePlugin\s*=\s*["\']([^"\']+)["\']', toml)
+              if m:
+                  found = True
+                  cur = re.sub(
+                      r'(id "%s" version ")[^"]+(")' % re.escape(plugin),
+                      lambda _m: _m.group(1) + m.group(1) + _m.group(2),
+                      cur,
+                  )
+                  print('synced', plugin, '->', m.group(1))
+          if not found:
+              print('::error::could not locate AGP/Kotlin versions in the flutter template; keeping pinned versions')
+          open('android/settings.gradle', 'w').write(cur)
+          print(cur)
+          EOF
+          grep -E 'com.android.application|kotlin.android' android/settings.gradle
+
+      - name: Pub get, analyze, test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test --update-goldens test/screenshots
+          flutter test
+
+      - name: Build release APK
+        working-directory: app
+        run: |
+          set +e
+          flutter config --jdk-dir="$JAVA_HOME" > /dev/null
+          flutter build apk --release > build_log.txt 2>&1
+          STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            { echo "--- build log tail ---"; tail -120 build_log.txt; } > build_tail.txt
+            python3 ../tool/ci_report.py --stderr-tail build_tail.txt
+          fi
+          tail -30 build_log.txt
+          exit $STATUS
+
+      - name: Package release assets
+        working-directory: app
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          mkdir -p release-assets/screenshots
+          cp "$APK" release-assets/app-release.apk
+          cp SHA256SUMS.txt release-assets/
+          cp test/screenshots/goldens/*.png release-assets/screenshots/
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          "$BT/aapt" dump badging "$APK" | head -5 > release-assets/apk-badging.txt
+          cat SHA256SUMS.txt
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(cut -d' ' -f1 SHA256SUMS.txt)
+          echo "::notice::APK size: $SIZE bytes ($((SIZE/1024/1024)) MiB), SHA-256: $SHA"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set +e
+          {
+            NOTES="GameDrop $TAG — free-to-keep PC game giveaway tracker."
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" \
+                --title "GameDrop $TAG" \
+                --notes "$NOTES" \
+                app/release-assets/app-release.apk \
+                app/release-assets/SHA256SUMS.txt \
+                app/release-assets/apk-badging.txt \
+                app/release-assets/screenshots/dashboard.png \
+                app/release-assets/screenshots/details.png \
+                app/release-assets/screenshots/history.png \
+                app/release-assets/screenshots/notifications.png \
+                app/release-assets/screenshots/settings.png
+            else
+              gh release upload "$TAG" app/release-assets/app-release.apk app/release-assets/SHA256SUMS.txt app/release-assets/apk-badging.txt app/release-assets/screenshots/*.png --clobber
+            fi
+            echo "::notice::release URL: $(gh release view "$TAG" --json url --jq .url)"
+            gh release view "$TAG" --json url,tagName,assets --jq '{url: .url, tag: .tagName, assets: [.assets[].name]}'
+          } > release_step.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            { echo "--- release step log ---"; tail -60 release_step.log; } > release_tail.txt
+            python3 tool/ci_report.py --stderr-tail release_tail.txt
+          fi
+          cat release_step.log
+          exit $STATUS

@@ -1,0 +1,9 @@
+{
+  "id": 1207658691,
+  "title": "Echoes of the Deep",
+  "slug": "echoes_of_the_deep",
+  "game_type": "game",
+  "is_installable": true,
+  "is_secret": false,
+  "images": {"background": "https://images.gog.com/echoes/background.jpg"}
+}

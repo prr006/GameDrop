@@ -1,0 +1,14 @@
+{
+  "featured_win": {},
+  "featured_mac": {},
+  "featured_linux": {},
+  "specials": {
+    "id": "specials",
+    "name": "Specials",
+    "items": [
+      {"id": "777001", "name": "Driftland: The Magic Revival", "discount_percent": 100, "final_price": 0, "original_price": 1499},
+      {"id": "888500", "name": "Ordinary Half Price Game", "discount_percent": 50, "final_price": 999, "original_price": 1999},
+      {"id": "777003", "name": "Free Weekend Brawler", "discount_percent": 100, "final_price": 0, "original_price": 1999}
+    ]
+  }
+}

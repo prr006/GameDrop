@@ -1,0 +1,21 @@
+{
+  "777001": {
+    "success": true,
+    "data": {
+      "type": "game",
+      "name": "Driftland: The Magic Revival",
+      "steam_appid": 777001,
+      "is_free": false,
+      "short_description": "Build your floating island empire.",
+      "genres": [{"id": "2", "description": "Strategy"}],
+      "categories": [{"id": "2", "description": "Single-player"}],
+      "price_overview": {
+        "currency": "USD",
+        "initial": 1499,
+        "final": 0,
+        "discount_percent": 100,
+        "final_formatted": "Free"
+      }
+    }
+  }
+}

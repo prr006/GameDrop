@@ -1,0 +1,106 @@
+{
+  "data": {
+    "Catalog": {
+      "searchStore": {
+        "elements": [
+          {
+            "title": "Celestia: Void Runners",
+            "id": "epic-offer-1001",
+            "namespace": "celestia-void",
+            "description": "Command a starship in this critically acclaimed roguelike.",
+            "productSlug": "celestia-void-runners",
+            "urlSlug": "celestia-void-runners",
+            "offerType": "BASE_GAME",
+            "categories": [{"path": "games"}],
+            "keyImages": [
+              {"type": "OfferImageWide", "url": "https://cdn1.epicgames.com/celestia/wide.jpg"},
+              {"type": "Thumbnail", "url": "https://cdn1.epicgames.com/celestia/thumb.jpg"}
+            ],
+            "price": {
+              "totalPrice": {"discountPrice": 0, "originalPrice": 2499, "fmtPrice": {"originalPrice": "$24.99", "discountPrice": "0"}}
+            },
+            "promotions": {
+              "promotionalOffers": [
+                {"promotionalOffers": [{"startDate": "2026-12-15T16:00:00.000Z", "endDate": "2026-12-22T16:00:00.000Z", "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0}}]}
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          },
+          {
+            "title": "Celestia: Void Runners - Soundtrack",
+            "id": "epic-offer-1002",
+            "namespace": "celestia-void",
+            "description": "Original soundtrack.",
+            "productSlug": "celestia-void-runners-soundtrack",
+            "urlSlug": "celestia-void-runners-soundtrack",
+            "offerType": "DLC",
+            "categories": [{"path": "addons"}],
+            "keyImages": [],
+            "price": {"totalPrice": {"discountPrice": 0, "originalPrice": 999, "fmtPrice": {}}},
+            "promotions": {
+              "promotionalOffers": [
+                {"promotionalOffers": [{"startDate": "2026-12-15T16:00:00.000Z", "endDate": "2026-12-22T16:00:00.000Z", "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0}}]}
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          },
+          {
+            "title": "Neon Drift City",
+            "id": "epic-offer-1003",
+            "namespace": "neon-drift",
+            "description": "Arcade racing.",
+            "productSlug": "neon-drift-city",
+            "urlSlug": "neon-drift-city",
+            "offerType": "BASE_GAME",
+            "categories": [{"path": "games"}],
+            "keyImages": [{"type": "Thumbnail", "url": "https://cdn1.epicgames.com/neon/thumb.jpg"}],
+            "price": {"totalPrice": {"discountPrice": 1249, "originalPrice": 2499, "fmtPrice": {}}},
+            "promotions": {
+              "promotionalOffers": [
+                {"promotionalOffers": [{"startDate": "2026-12-15T16:00:00.000Z", "endDate": "2026-12-22T16:00:00.000Z", "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 50}}]}
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          },
+          {
+            "title": "Starfall Tactics",
+            "id": "epic-offer-1004",
+            "namespace": "starfall",
+            "description": "Turn-based strategy epic.",
+            "productSlug": "starfall-tactics",
+            "urlSlug": "starfall-tactics",
+            "offerType": "BASE_GAME",
+            "categories": [{"path": "games"}],
+            "keyImages": [{"type": "OfferImageWide", "url": "https://cdn1.epicgames.com/starfall/wide.jpg"}],
+            "price": {"totalPrice": {"discountPrice": 1999, "originalPrice": 1999, "fmtPrice": {}}},
+            "promotions": {
+              "promotionalOffers": [],
+              "upcomingPromotionalOffers": [
+                {"promotionalOffers": [{"startDate": "2026-12-22T16:00:00.000Z", "endDate": "2026-12-29T16:00:00.000Z", "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0}}]}
+              ]
+            }
+          },
+          {
+            "title": "Pixel Arena Online",
+            "id": "epic-offer-1005",
+            "namespace": "pixel-arena",
+            "description": "Free-to-play arena shooter.",
+            "productSlug": "pixel-arena-online",
+            "urlSlug": "pixel-arena-online",
+            "offerType": "BASE_GAME",
+            "categories": [{"path": "games"}],
+            "keyImages": [],
+            "price": {"totalPrice": {"discountPrice": 0, "originalPrice": 0, "fmtPrice": {}}},
+            "promotions": {
+              "promotionalOffers": [
+                {"promotionalOffers": [{"startDate": "2026-12-01T16:00:00.000Z", "endDate": "2026-12-31T16:00:00.000Z", "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0}}]}
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          }
+        ],
+        "paging": {"count": 5, "total": 5}
+      }
+    }
+  }
+}
